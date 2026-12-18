@@ -12,6 +12,10 @@ New to the project? Open the **[field manual](docs/field-manual.html)** first. I
 interactive guide in English and Russian, with a practice board, the rules, a code map, a setup
 checklist and a short quiz for the team. Download the file and open it in any browser.
 
+To **watch the bot play**, open [docs/how-it-plays.html](docs/how-it-plays.html): an animated replay of
+three games recorded with the real bot and real Qwen, showing each clue, each guess and what the bot
+was thinking. Re-record the games with `python tools/record_demo_game.py --page 9 3 6`.
+
 ## Contents
 
 - [Quick start](#quick-start)
@@ -89,7 +93,7 @@ methods in order and uses the first one that works:
 |---|---|---|
 | 1 | `group_clue` | Finds a word for up to 3 of our cards at once. A card only counts if the word is linked to it **more strongly than to any opponent, neutral or assassin card**. Prefers more cards, then a bigger safety margin |
 | 2 | `single_clue` | The starter logic: the best word for one card. Never picks a word linked to the assassin |
-| 3 | `qwen_clue` | If our cards aren't in the word list and Ollama is running, asks Qwen for an association, then checks it against the rules |
+| 3 | `qwen_clue` | If our cards aren't in the word list and Ollama is running, asks Qwen for an association. The answer must pass the rules plus two extra checks: it must be a noun (used in its base form), and it must not start with the same 4 letters as any board word |
 | 4 | `filler_clue` | A legal word linked to no dangerous card. It only exists so the bot never fails to give a clue |
 
 **Where the links come from:** [`student/vectors.py`](student/vectors.py) reads
@@ -127,7 +131,8 @@ codenames-captain/
 │   ├── button.js              reads card colours from the page
 │   └── llm.py                 ask(): talks to Qwen through Ollama
 ├── tests/                     offline checks, also run by GitHub Actions
-└── docs/field-manual.html     interactive guide (EN/RU)
+├── tools/record_demo_game.py  records demo games for the replay page
+└── docs/                      field-manual.html (guide) and how-it-plays.html (replay), EN/RU
 ```
 
 ## Testing

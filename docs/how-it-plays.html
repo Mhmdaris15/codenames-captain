@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How our bot plays Codenames</title>
+<meta name="claude:search" content="An animated replay of Codenames games played by a Python spymaster bot, in Russian and English. Press play to watch the 5×5 board: the bot picks a clue, the team opens cards, and a panel shows which method the bot used and which words it compared. Below are the hackathon day steps and the clue rules as examples. Looks like a manila game dossier with red and blue cards.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9d49c,#1b1811);--band:light-dark(#dcc283,#24201a);--paper:#fbf4df;--ink:light-dark(#1c1914,#f3ead2);
+ --soft:light-dark(#5a4f3c,#c9bc9c);--line:light-dark(#1c1914,#f3ead2);
+ --red:#c4122f;--blue:#1f4fc9;--neu:#d6c59c;--black:#1c1914;--card-ink:#1c1914;
+ --red-t:#f2aebb;--blue-t:#9db5f0;--neu-t:#efe3c4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+:root.ru .en,:root:not(.ru) .ru{display:none}
+h1,h2,h3{font-family:Oswald,"Arial Narrow",sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4.4vw,44px)}h2{font-size:clamp(26px,3.6vw,38px)}h3{font-size:20px}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:18px 0 10px}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header p{margin:4px 0 0;color:var(--soft);max-width:60ch}
+.lang{display:flex;border:2px solid var(--line);border-radius:999px;overflow:hidden}
+.lang button{border:0;background:none;padding:8px 16px;min-height:44px;font-weight:600}
+.lang button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+
+/* stage */
+.stage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start;padding:10px 0 6px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;perspective:900px}
+.card{position:relative;aspect-ratio:1.45;border-radius:8px;background:var(--paper);color:var(--card-ink);
+ display:grid;place-items:center;padding:6px 8px;border:2px solid #b9a679;
+ font:500 clamp(13px,1.7vw,19px)/1.2 Oswald,"Arial Narrow",sans-serif;text-align:center;overflow-wrap:anywhere;
+ transition:background .35s,color .35s,border-color .35s,transform .35s,opacity .35s}
+.cap .card[data-c=red]{background:var(--red-t);border-color:var(--red)}
+.cap .card[data-c=blue]{background:var(--blue-t);border-color:var(--blue)}
+.cap .card[data-c=neutral]{background:var(--neu-t)}
+.cap .card[data-c=assassin]{background:#4a443a;color:#f3ead2;border-color:var(--black)}
+.card.open[data-c]{color:#fff;border-color:transparent}
+.card.open[data-c=red]{background:var(--red)}.card.open[data-c=blue]{background:var(--blue)}
+.card.open[data-c=neutral]{background:var(--neu);color:#4d432f}.card.open[data-c=assassin]{background:var(--black)}
+.card.open{opacity:.72}
+.card.just{opacity:1;animation:flip .6s ease-out}
+@keyframes flip{0%{transform:rotateX(90deg)}100%{transform:none}}
+.card.target{outline:4px solid var(--ink);outline-offset:2px;opacity:1}
+.card.danger{border-style:dashed;border-width:3px}
+.card b{position:absolute;top:4px;right:6px;font:600 12px/1 "IBM Plex Sans",sans-serif;
+ background:var(--card-ink);color:var(--paper);border-radius:999px;padding:3px 7px}
+.card.danger b{background:var(--red)}
+.dim .card:not(.target):not(.danger):not(.open):not([data-c=assassin]){opacity:.75}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 0;padding:0;list-style:none;color:var(--soft);font-size:14px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+
+.panel{background:var(--paper);color:var(--card-ink);border-radius:12px;padding:20px 22px 18px;border:2px solid var(--card-ink)}
+.turn{display:flex;justify-content:space-between;gap:12px;align-items:center;font-weight:600}
+.who{display:inline-flex;align-items:center;gap:8px}
+.who i{width:14px;height:14px;border-radius:50%;background:#8a7d63}
+.score{display:flex;gap:14px;font:600 15px/1 "IBM Plex Sans",sans-serif}
+.score span{display:inline-flex;align-items:center;gap:6px}
+.score i{width:12px;height:12px;border-radius:3px}
+.cap-text{font-size:clamp(19px,2.2vw,24px);line-height:1.35;margin:16px 0 6px;min-height:3.9em}
+.sub{color:#5a4f3c;margin:0;min-height:3.2em;font-size:15px;line-height:1.5}
+.clue{display:flex;align-items:baseline;gap:14px;margin:14px 0 4px;min-height:64px}
+.clue strong{font:700 clamp(34px,4.6vw,52px)/1 Oswald,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.clue em{font:700 clamp(34px,4.6vw,52px)/1 Oswald,sans-serif;font-style:normal;color:var(--paper);
+ background:var(--card-ink);border-radius:8px;padding:2px 14px}
+.clue.wait strong{color:#a89a7c}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.controls button,.controls select{min-height:44px;border-radius:8px;border:2px solid var(--card-ink);background:none;padding:0 14px;font-weight:600;color:var(--card-ink)}
+.controls select{font:600 16px "IBM Plex Sans",sans-serif;background:var(--paper)}
+#play{background:var(--card-ink);color:var(--paper);min-width:120px}
+.timeline{display:flex;gap:2px;margin:16px 0 0;height:22px;align-items:end}
+.timeline button{flex:1;height:12px;border:0;border-radius:2px;padding:0;background:#b7a77f}
+.timeline button[data-t=red]{background:var(--red)}.timeline button[data-t=blue]{background:var(--blue)}
+.timeline button.past{opacity:.4}
+.timeline button.now{height:22px;opacity:1;outline:2px solid var(--card-ink);outline-offset:1px}
+.note{font-size:13px;color:var(--soft);margin:10px 0 0}
+
+/* brain */
+.brain{background:var(--band);margin-top:34px;padding:34px 0 38px}
+.brain .head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;align-items:baseline}
+.brain .head p{margin:0;color:var(--soft)}
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0 0;padding:0;list-style:none;counter-reset:p}
+.pipe li{border:2px solid var(--line);border-radius:10px;padding:14px 14px 12px;position:relative;transition:background .3s,color .3s,opacity .3s}
+.pipe li h3{font-size:19px;display:flex;gap:8px;align-items:baseline}
+.pipe li h3::before{counter-increment:p;content:counter(p);font:600 13px/1 "IBM Plex Sans",sans-serif;border:2px solid currentColor;border-radius:50%;width:24px;height:24px;display:inline-grid;place-items:center;flex:none}
+.pipe li p{margin:6px 0 0;font-size:14px;line-height:1.45}
+.pipe li .st{display:block;margin-top:8px;font-weight:600;font-size:14px}
+.pipe li.used{background:var(--line);color:var(--bg)}
+.pipe li.tried{opacity:.55}.pipe li.tried .st{text-decoration:line-through}
+.pipe li.skip{opacity:.35}
+.why{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;margin-top:22px;align-items:start}
+.why p{margin:0 0 10px}
+.rows{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:15px}
+.row .w{font:600 17px/1.2 Oswald,sans-serif}
+.row .bar{height:26px;border-radius:5px;background:color-mix(in srgb,var(--line) 12%,transparent);position:relative;overflow:hidden}
+.row .bar span{position:absolute;inset:0 auto 0 0;background:var(--red);border-radius:5px}
+.row .bar small{position:relative;z-index:1;padding:0 8px;line-height:26px;color:#fff;font-size:13px;white-space:nowrap}
+.row.blue .bar span{background:var(--blue)}
+.row .m{font-size:14px;color:var(--soft);text-align:end}
+.row.pick .w::after{content:" ✓"}
+.qbox{border:2px dashed var(--line);border-radius:10px;padding:14px 16px}
+.qbox p{margin:0}
+
+/* day + rules */
+.day{padding:40px 0 10px}
+.steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:20px 0 0;padding:0;list-style:none}
+.steps li{display:grid;gap:8px;align-content:start}
+.steps svg{width:100%;max-width:120px;height:auto;aspect-ratio:1.3;background:var(--paper);border:2px solid var(--card-ink);border-radius:10px;padding:10px;color:var(--card-ink)}
+.steps b{font:600 18px/1.2 Oswald,sans-serif}
+.steps span{font-size:14px;color:var(--soft);line-height:1.45}
+.rules{padding:30px 0 46px}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:18px 0 0;padding:0;list-style:none}
+.chips li{background:var(--paper);color:var(--card-ink);border-radius:10px;padding:12px 14px;border-left:8px solid #2f7d32}
+.chips li.no{border-left-color:var(--red)}
+.chips strong{font:700 22px/1.2 Oswald,sans-serif;text-transform:uppercase;display:block}
+.chips li.no strong{text-decoration:line-through;text-decoration-thickness:2px}
+.chips span{font-size:14px;color:#5a4f3c}
+footer{border-top:2px solid var(--line);padding:18px 0 30px;font-size:14px;color:var(--soft)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+
+@media(max-width:900px){.stage,.why{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.wrap{padding:0 12px}.board{gap:5px}.card{padding:4px;border-radius:6px}.card b{font-size:11px;padding:2px 5px;top:2px;right:2px}
+ .panel{padding:16px}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:6em minmax(0,1fr) 4.6em}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div>
+  <h1><span class="ru">Как играет наш бот</span><span class="en">How our bot plays</span></h1>
+  <p><span class="ru">Нажмите «Смотреть» — бот сыграет целую партию у вас на глазах. Читать ничего не нужно.</span><span class="en">Press Watch and the bot plays a whole game in front of you. No reading needed.</span></p>
+ </div>
+ <div class="lang" role="group" aria-label="Language"><button id="lRu" type="button">Русский</button><button id="lEn" type="button">English</button></div>
+</div></header>
+
+<main>
+<section class="wrap stage" aria-label="Game replay">
+ <div>
+  <div class="board" id="board"></div>
+  <ul class="legend">
+   <li><i style="background:var(--red)"></i><span class="ru">красные</span><span class="en">red team</span></li>
+   <li><i style="background:var(--blue)"></i><span class="ru">синие</span><span class="en">blue team</span></li>
+   <li><i style="background:var(--neu)"></i><span class="ru">нейтральные</span><span class="en">neutral</span></li>
+   <li><i style="background:var(--black)"></i><span class="ru">убийца — сразу проигрыш</span><span class="en">assassin: instant loss</span></li>
+  </ul>
+ </div>
+ <div class="panel">
+  <div class="turn"><span class="who" id="who"><i></i><span></span></span><span class="score" id="score"></span></div>
+  <div class="clue wait" id="clue"><strong>…</strong></div>
+  <p class="cap-text" id="cap" aria-live="polite"></p>
+  <p class="sub" id="sub"></p>
+  <div class="controls">
+   <button id="play" type="button"></button>
+   <button id="prev" type="button" aria-label="Previous step">◀</button>
+   <button id="next" type="button" aria-label="Next step">▶</button>
+   <button id="speed" type="button">1×</button>
+   <select id="game" aria-label="Game"></select>
+  </div>
+  <div class="timeline" id="timeline" aria-label="Steps"></div>
+  <p class="note"><span class="ru">Пробел — пауза, стрелки — шаг. Обе команды ведёт наш бот; угадывание смоделировано.</span><span class="en">Space pauses, arrows step. Our bot captains both teams; the guessing is simulated.</span></p>
+ </div>
+</section>
+
+<section class="brain" aria-label="Inside the bot">
+ <div class="wrap">
+  <div class="head">
+   <h2><span class="ru">Что думает бот в этот ход</span><span class="en">What the bot thinks this turn</span></h2>
+   <p id="brainTurn"></p>
+  </div>
+  <ol class="pipe" id="pipe">
+   <li data-m="group"><h3><span class="ru">Группа</span><span class="en">Group</span></h3><p><span class="ru">Одно слово для 2–3 своих карточек, если оно не ведёт к чужим.</span><span class="en">One word for 2–3 of our cards, if it leads to no danger card.</span></p><span class="st"></span></li>
+   <li data-m="single"><h3><span class="ru">Одна карточка</span><span class="en">Single</span></h3><p><span class="ru">Лучшее слово для одной карточки, подальше от убийцы.</span><span class="en">The best word for one card, kept away from the assassin.</span></p><span class="st"></span></li>
+   <li data-m="qwen"><h3>Qwen</h3><p><span class="ru">Словарь не знает наших карточек — спрашиваем языковую модель.</span><span class="en">Our word list doesn't know our cards, so we ask the language model.</span></p><span class="st"></span></li>
+   <li data-m="filler"><h3><span class="ru">Заглушка</span><span class="en">Filler</span></h3><p><span class="ru">Безопасное слово, чтобы бот не остался без подсказки.</span><span class="en">A safe word so the bot never gives no clue.</span></p><span class="st"></span></li>
+  </ol>
+  <div class="why">
+   <div id="whyText"></div>
+   <div id="whyRows" class="rows"></div>
+  </div>
+ </div>
+</section>
+
+<section class="wrap day">
+ <h2><span class="ru">День хакатона за 6 шагов</span><span class="en">Hackathon day in 6 steps</span></h2>
+ <ol class="steps">
+  <li><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="10" y="8" width="44" height="28" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M4 40h56" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg><b><span class="ru">Ноутбук капитана</span><span class="en">Captain's laptop</span></b><span><span class="ru">Заряжен, проект скачан, Ollama открыта.</span><span class="en">Charged, project downloaded, Ollama open.</span></span></li>
+  <li><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="6" y="6" width="52" height="36" rx="3" fill="currentColor"/><path d="M14 18l8 6-8 6M26 31h12" stroke="#fbf4df" stroke-width="3" fill="none" stroke-linecap="round"/></svg><b><span class="ru">python agent.py</span><span class="en">python agent.py</span></b><span><span class="ru">Откроется браузер с сайтом игры.</span><span class="en">A browser opens with the game site.</span></span></li>
+  <li><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="20" y="6" width="24" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="38" cy="25" r="2.5" fill="currentColor"/><path d="M6 42h52" stroke="currentColor" stroke-width="3"/></svg><b><span class="ru">Войти капитаном</span><span class="en">Join as captain</span></b><span><span class="ru">В комнату своей команды.</span><span class="en">In your team's room.</span></span></li>
+  <li><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="6" y="14" width="52" height="20" rx="10" fill="currentColor"/><path d="M40 30l6 14 3-6 6-2z" fill="#fbf4df" stroke="currentColor" stroke-width="2"/></svg><b><span class="ru">«Предложить шифр»</span><span class="en">"Предложить шифр"</span></b><span><span class="ru">Бот вписывает подсказку в поле.</span><span class="en">The bot types the clue into the box.</span></span></li>
+  <li><svg viewBox="0 0 64 48" aria-hidden="true"><circle cx="32" cy="24" r="18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M32 15v18M23 24h18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg><b><span class="ru">Отправить «+»</span><span class="en">Send with "+"</span></b><span><span class="ru">Без правок: менять руками запрещено.</span><span class="en">Unchanged: editing by hand is banned.</span></span></li>
+  <li><svg viewBox="0 0 64 48" aria-hidden="true"><circle cx="18" cy="18" r="7" fill="currentColor"/><circle cx="46" cy="18" r="7" fill="currentColor"/><path d="M6 42c2-10 22-10 24 0M34 42c2-10 22-10 24 0" fill="currentColor"/></svg><b><span class="ru">Команда угадывает</span><span class="en">Team guesses</span></b><span><span class="ru">Не уверены — заканчивайте ход.</span><span class="en">Not sure? End the turn.</span></span></li>
+ </ol>
+</section>
+
+<section class="wrap rules">
+ <h2><span class="ru">Какие подсказки можно</span><span class="en">Which clues are allowed</span></h2>
+ <ul class="chips">
+  <li><strong>орбита 2</strong><span><span class="ru">Одно русское слово и число.</span><span class="en">One Russian word and a number.</span></span></li>
+  <li class="no"><strong>лесной 1</strong><span><span class="ru">На поле есть «лес» — однокоренные нельзя.</span><span class="en">"лес" is on the board: same-root words are banned.</span></span></li>
+  <li class="no"><strong>луна 1</strong><span><span class="ru">Слово с поля — нельзя.</span><span class="en">A board word: banned.</span></span></li>
+  <li class="no"><strong>wi-fi 2</strong><span><span class="ru">Дефис и латиница — нельзя.</span><span class="en">Hyphens and Latin letters: banned.</span></span></li>
+  <li class="no"><strong>мгу 1</strong><span><span class="ru">Сокращения — нельзя.</span><span class="en">Abbreviations: banned.</span></span></li>
+  <li class="no"><strong>свет звёзд 2</strong><span><span class="ru">Два слова — нельзя.</span><span class="en">Two words: banned.</span></span></li>
+ </ul>
+ <p class="note"><span class="ru">Бот проверяет всё это сам перед тем, как вписать подсказку.</span><span class="en">The bot checks all of this itself before typing the clue.</span></p>
+</section>
+</main>
+
+<footer><div class="wrap">
+ <span><span class="ru">Партии записаны настоящим ботом из репозитория codenames-captain (tools/record_demo_game.py), подсказки Qwen — от настоящей модели qwen2.5:1.5b. Угадывающие смоделированы: открывают карточки, сильнее всего связанные с подсказкой.</span><span class="en">Games recorded with the real bot from the codenames-captain repository (tools/record_demo_game.py); Qwen clues come from the real qwen2.5:1.5b model. Guessers are simulated: they open the cards most strongly linked to the clue.</span></span>
+</div></footer>
+
+<!--games-start--><script id="games" type="application/json">[{"seed":9,"board":[{"word":"морковь","color":"blue"},{"word":"музыка","color":"assassin"},{"word":"воздух","color":"red"},{"word":"тюрьма","color":"neutral"},{"word":"мяч","color":"neutral"},{"word":"мост","color":"blue"},{"word":"корабль","color":"red"},{"word":"радио","color":"blue"},{"word":"сеть","color":"neutral"},{"word":"пират","color":"red"},{"word":"сыр","color":"neutral"},{"word":"кольцо","color":"blue"},{"word":"пила","color":"blue"},{"word":"лопата","color":"neutral"},{"word":"платье","color":"blue"},{"word":"дворец","color":"neutral"},{"word":"рыцарь","color":"blue"},{"word":"экран","color":"red"},{"word":"ангел","color":"neutral"},{"word":"ключ","color":"blue"},{"word":"призрак","color":"red"},{"word":"кит","color":"red"},{"word":"барабан","color":"red"},{"word":"метро","color":"red"},{"word":"луна","color":"red"}],"turns":[{"team":"red","clue":"якорь","count":2,"method":"group","seconds":0.5,"targets":["корабль","пират"],"danger":0,"links":{"корабль":1,"пират":1},"brain":[{"word":"якорь","cards":["корабль","пират"],"margin":1,"risk":0},{"word":"парус","cards":["корабль","пират"],"margin":1,"risk":0},{"word":"матрос","cards":["корабль","пират"],"margin":1,"risk":0},{"word":"гавань","cards":["корабль","пират"],"margin":1,"risk":0},{"word":"борт","cards":["корабль","пират"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"корабль","color":"red"},{"card":"пират","color":"red"}]},{"team":"blue","clue":"топор","count":2,"method":"group","seconds":0.5,"targets":["пила","ключ"],"danger":0,"links":{"ключ":1,"пила":1},"brain":[{"word":"топор","cards":["пила","ключ"],"margin":1,"risk":0},{"word":"стружка","cards":["пила","ключ"],"margin":1,"risk":0},{"word":"столяр","cards":["пила","ключ"],"margin":1,"risk":0},{"word":"ремонт","cards":["пила","ключ"],"margin":1,"risk":0},{"word":"отвёртка","cards":["пила","ключ"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"пила","color":"blue"},{"card":"ключ","color":"blue"}]},{"team":"red","clue":"фильм","count":1,"method":"group","seconds":0.93,"targets":["экран"],"danger":0,"links":{"экран":2},"brain":[{"word":"фильм","cards":["экран"],"margin":2,"risk":0},{"word":"режиссёр","cards":["экран"],"margin":2,"risk":0},{"word":"орбита","cards":["луна"],"margin":2,"risk":0},{"word":"магия","cards":["призрак"],"margin":2,"risk":0},{"word":"колдун","cards":["призрак"],"margin":2,"risk":0}],"asked":[],"guesses":[{"card":"экран","color":"red"}]},{"team":"blue","clue":"связь","count":1,"method":"group","seconds":0.98,"targets":["радио"],"danger":0,"links":{"радио":2},"brain":[{"word":"связь","cards":["радио"],"margin":2,"risk":0},{"word":"передача","cards":["радио"],"margin":2,"risk":0},{"word":"одежда","cards":["платье"],"margin":2,"risk":0},{"word":"эфир","cards":["радио"],"margin":1,"risk":0},{"word":"эпоха","cards":["рыцарь"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"радио","color":"blue"}]},{"team":"red","clue":"орбита","count":1,"method":"group","seconds":0.99,"targets":["луна"],"danger":0,"links":{"луна":2},"brain":[{"word":"орбита","cards":["луна"],"margin":2,"risk":0},{"word":"магия","cards":["призрак"],"margin":2,"risk":0},{"word":"колдун","cards":["призрак"],"margin":2,"risk":0},{"word":"дракон","cards":["призрак"],"margin":2,"risk":0},{"word":"юпитер","cards":["луна"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"луна","color":"red"}]},{"team":"blue","clue":"одежда","count":1,"method":"group","seconds":1.22,"targets":["платье"],"danger":0,"links":{"платье":2},"brain":[{"word":"одежда","cards":["платье"],"margin":2,"risk":0},{"word":"эпоха","cards":["рыцарь"],"margin":1,"risk":0},{"word":"щит","cards":["рыцарь"],"margin":1,"risk":0},{"word":"шёлк","cards":["платье"],"margin":1,"risk":0},{"word":"шуба","cards":["платье"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"платье","color":"blue"}]},{"team":"red","clue":"магия","count":1,"method":"group","seconds":1.08,"targets":["призрак"],"danger":0,"links":{"призрак":2},"brain":[{"word":"магия","cards":["призрак"],"margin":2,"risk":0},{"word":"колдун","cards":["призрак"],"margin":2,"risk":0},{"word":"дракон","cards":["призрак"],"margin":2,"risk":0},{"word":"эльф","cards":["призрак"],"margin":1,"risk":0},{"word":"чудо","cards":["призрак"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"призрак","color":"red"}]},{"team":"blue","clue":"эпоха","count":1,"method":"group","seconds":0.98,"targets":["рыцарь"],"danger":0,"links":{"рыцарь":1},"brain":[{"word":"эпоха","cards":["рыцарь"],"margin":1,"risk":0},{"word":"щит","cards":["рыцарь"],"margin":1,"risk":0},{"word":"ухо","cards":["морковь"],"margin":1,"risk":0},{"word":"украшение","cards":["кольцо"],"margin":1,"risk":0},{"word":"снеговик","cards":["морковь"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"рыцарь","color":"blue"}]},{"team":"red","clue":"транспорт","count":1,"method":"group","seconds":0.99,"targets":["метро"],"danger":0,"links":{"метро":1},"brain":[{"word":"транспорт","cards":["метро"],"margin":1,"risk":0},{"word":"трамвай","cards":["метро"],"margin":1,"risk":0},{"word":"тоннель","cards":["метро"],"margin":1,"risk":0},{"word":"станция","cards":["метро"],"margin":1,"risk":0},{"word":"скат","cards":["кит"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"метро","color":"red"}]},{"team":"blue","clue":"ухо","count":1,"method":"group","seconds":0.93,"targets":["морковь"],"danger":0,"links":{"морковь":1},"brain":[{"word":"ухо","cards":["морковь"],"margin":1,"risk":0},{"word":"украшение","cards":["кольцо"],"margin":1,"risk":0},{"word":"снеговик","cards":["морковь"],"margin":1,"risk":0},{"word":"снег","cards":["морковь"],"margin":1,"risk":0},{"word":"огород","cards":["морковь"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"морковь","color":"blue"}]},{"team":"red","clue":"скат","count":1,"method":"group","seconds":0.95,"targets":["кит"],"danger":0,"links":{"кит":1},"brain":[{"word":"скат","cards":["кит"],"margin":1,"risk":0},{"word":"полёт","cards":["воздух"],"margin":1,"risk":0},{"word":"пилот","cards":["воздух"],"margin":1,"risk":0},{"word":"парашют","cards":["воздух"],"margin":1,"risk":0},{"word":"осьминог","cards":["кит"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"кит","color":"red"}]},{"team":"blue","clue":"украшение","count":1,"method":"group","seconds":0.86,"targets":["кольцо"],"danger":0,"links":{"кольцо":1},"brain":[{"word":"украшение","cards":["кольцо"],"margin":1,"risk":0},{"word":"металл","cards":["кольцо"],"margin":1,"risk":0},{"word":"золото","cards":["кольцо"],"margin":1,"risk":0},{"word":"брак","cards":["кольцо"],"margin":1,"risk":0},{"word":"блеск","cards":["кольцо"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"кольцо","color":"blue"}]},{"team":"red","clue":"полёт","count":1,"method":"group","seconds":0.89,"targets":["воздух"],"danger":0,"links":{"воздух":1},"brain":[{"word":"полёт","cards":["воздух"],"margin":1,"risk":0},{"word":"пилот","cards":["воздух"],"margin":1,"risk":0},{"word":"парашют","cards":["воздух"],"margin":1,"risk":0},{"word":"крыло","cards":["воздух"],"margin":1,"risk":0},{"word":"высота","cards":["воздух"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"воздух","color":"red"}]},{"team":"blue","clue":"чешуя","count":1,"method":"single","seconds":0.9,"targets":["мост"],"danger":1,"links":{"мост":1,"сеть":1},"brain":[],"asked":[],"guesses":[{"card":"мост","color":"blue"}]}],"winner":"blue","qwen":true},{"seed":3,"board":[{"word":"письмо","color":"neutral"},{"word":"камера","color":"blue"},{"word":"лошадь","color":"blue"},{"word":"ветер","color":"neutral"},{"word":"дождь","color":"red"},{"word":"окно","color":"neutral"},{"word":"больница","color":"neutral"},{"word":"алмаз","color":"red"},{"word":"радио","color":"blue"},{"word":"огонь","color":"red"},{"word":"золото","color":"neutral"},{"word":"кофе","color":"red"},{"word":"апельсин","color":"assassin"},{"word":"молния","color":"blue"},{"word":"верёвка","color":"blue"},{"word":"перец","color":"neutral"},{"word":"железо","color":"blue"},{"word":"медведь","color":"red"},{"word":"воздух","color":"neutral"},{"word":"рыба","color":"red"},{"word":"кукла","color":"red"},{"word":"машина","color":"red"},{"word":"солнце","color":"blue"},{"word":"гром","color":"blue"},{"word":"часы","color":"red"}],"turns":[{"team":"red","clue":"свет","count":2,"method":"group","seconds":0.58,"targets":["огонь","часы"],"danger":0,"links":{"огонь":1,"часы":1},"brain":[{"word":"свет","cards":["огонь","часы"],"margin":1,"risk":0},{"word":"ночь","cards":["огонь","часы"],"margin":1,"risk":0},{"word":"рассвет","cards":["часы"],"margin":2,"risk":0},{"word":"пламя","cards":["огонь"],"margin":2,"risk":0},{"word":"механизм","cards":["машина"],"margin":2,"risk":0}],"asked":[],"guesses":[{"card":"огонь","color":"red"},{"card":"часы","color":"red"}]},{"team":"blue","clue":"экран","count":1,"method":"group","seconds":0.49,"targets":["камера"],"danger":0,"links":{"камера":2},"brain":[{"word":"экран","cards":["камера"],"margin":2,"risk":0},{"word":"фильм","cards":["камера"],"margin":2,"risk":0},{"word":"связь","cards":["радио"],"margin":2,"risk":0},{"word":"режиссёр","cards":["камера"],"margin":2,"risk":0},{"word":"передача","cards":["радио"],"margin":2,"risk":0}],"asked":[],"guesses":[{"card":"камера","color":"blue"}]},{"team":"red","clue":"механизм","count":1,"method":"group","seconds":0.93,"targets":["машина"],"danger":0,"links":{"машина":2},"brain":[{"word":"механизм","cards":["машина"],"margin":2,"risk":0},{"word":"завод","cards":["машина"],"margin":2,"risk":0},{"word":"шоссе","cards":["машина"],"margin":1,"risk":0},{"word":"шестерня","cards":["машина"],"margin":1,"risk":0},{"word":"шерсть","cards":["медведь"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"машина","color":"red"}]},{"team":"blue","clue":"связь","count":1,"method":"group","seconds":0.97,"targets":["радио"],"danger":0,"links":{"радио":2},"brain":[{"word":"связь","cards":["радио"],"margin":2,"risk":0},{"word":"передача","cards":["радио"],"margin":2,"risk":0},{"word":"эфир","cards":["радио"],"margin":1,"risk":0},{"word":"частота","cards":["радио"],"margin":1,"risk":0},{"word":"урожай","cards":["солнце"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"радио","color":"blue"}]},{"team":"red","clue":"шерсть","count":1,"method":"group","seconds":0.93,"targets":["медведь"],"danger":0,"links":{"медведь":1},"brain":[{"word":"шерсть","cards":["медведь"],"margin":1,"risk":0},{"word":"стая","cards":["рыба"],"margin":1,"risk":0},{"word":"сеть","cards":["рыба"],"margin":1,"risk":0},{"word":"рысь","cards":["медведь"],"margin":1,"risk":0},{"word":"озеро","cards":["рыба"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"медведь","color":"red"}]},{"team":"blue","clue":"урожай","count":1,"method":"group","seconds":0.98,"targets":["солнце"],"danger":0,"links":{"солнце":1},"brain":[{"word":"урожай","cards":["солнце"],"margin":1,"risk":0},{"word":"узел","cards":["верёвка"],"margin":1,"risk":0},{"word":"тень","cards":["солнце"],"margin":1,"risk":0},{"word":"табун","cards":["лошадь"],"margin":1,"risk":0},{"word":"подкова","cards":["лошадь"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"солнце","color":"blue"}]},{"team":"red","clue":"стая","count":1,"method":"group","seconds":0.9,"targets":["рыба"],"danger":0,"links":{"рыба":1},"brain":[{"word":"стая","cards":["рыба"],"margin":1,"risk":0},{"word":"сеть","cards":["рыба"],"margin":1,"risk":0},{"word":"озеро","cards":["рыба"],"margin":1,"risk":0},{"word":"море","cards":["рыба"],"margin":1,"risk":0},{"word":"косяк","cards":["рыба"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"рыба","color":"red"}]},{"team":"blue","clue":"узел","count":1,"method":"group","seconds":0.93,"targets":["верёвка"],"danger":0,"links":{"верёвка":1},"brain":[{"word":"узел","cards":["верёвка"],"margin":1,"risk":0},{"word":"табун","cards":["лошадь"],"margin":1,"risk":0},{"word":"подкова","cards":["лошадь"],"margin":1,"risk":0},{"word":"петля","cards":["верёвка"],"margin":1,"risk":0},{"word":"моряк","cards":["верёвка"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"верёвка","color":"blue"}]},{"team":"red","clue":"хрусталь","count":1,"method":"single","seconds":0.92,"targets":["алмаз"],"danger":1,"links":{"золото":1,"алмаз":1},"brain":[],"asked":[],"guesses":[{"card":"алмаз","color":"red"}]},{"team":"blue","clue":"табун","count":1,"method":"group","seconds":0.92,"targets":["лошадь"],"danger":0,"links":{"лошадь":1},"brain":[{"word":"табун","cards":["лошадь"],"margin":1,"risk":0},{"word":"подкова","cards":["лошадь"],"margin":1,"risk":0},{"word":"копыто","cards":["лошадь"],"margin":1,"risk":0},{"word":"конёк","cards":["лошадь"],"margin":1,"risk":0},{"word":"галоп","cards":["лошадь"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"лошадь","color":"blue"}]},{"team":"red","clue":"небо","count":1,"method":"qwen","seconds":1.91,"targets":["дождь"],"danger":0,"links":{},"brain":[],"asked":["дождь"],"guesses":[{"card":"дождь","color":"red"}]},{"team":"blue","clue":"туман","count":1,"method":"single","seconds":0.96,"targets":["молния"],"danger":1,"links":{"ветер":1,"гром":1,"молния":1},"brain":[],"asked":[],"guesses":[{"card":"ветер","color":"neutral"}]},{"team":"red","clue":"авиация","count":1,"method":"filler","seconds":2.3,"targets":[],"danger":0,"links":{},"brain":[],"asked":["кофе","кукла"],"guesses":[]},{"team":"blue","clue":"туман","count":2,"method":"group","seconds":0.94,"targets":["молния","гром"],"danger":0,"links":{"гром":1,"молния":1},"brain":[{"word":"туман","cards":["молния","гром"],"margin":1,"risk":0},{"word":"роса","cards":["молния","гром"],"margin":1,"risk":0},{"word":"радуга","cards":["молния","гром"],"margin":1,"risk":0},{"word":"погода","cards":["молния","гром"],"margin":1,"risk":0},{"word":"облако","cards":["молния","гром"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"молния","color":"blue"},{"card":"гром","color":"blue"}]},{"team":"red","clue":"авиация","count":1,"method":"filler","seconds":2.2,"targets":[],"danger":0,"links":{},"brain":[],"asked":["кофе","кукла"],"guesses":[]},{"team":"blue","clue":"кварц","count":1,"method":"qwen","seconds":1.67,"targets":["железо"],"danger":0,"links":{},"brain":[],"asked":["железо"],"guesses":[{"card":"железо","color":"blue"}]}],"winner":"blue","qwen":true},{"seed":6,"board":[{"word":"пианино","color":"blue"},{"word":"море","color":"neutral"},{"word":"звезда","color":"blue"},{"word":"облако","color":"blue"},{"word":"лиса","color":"blue"},{"word":"мяч","color":"neutral"},{"word":"музыка","color":"red"},{"word":"кукла","color":"blue"},{"word":"экран","color":"neutral"},{"word":"молния","color":"red"},{"word":"перчатка","color":"red"},{"word":"ракета","color":"red"},{"word":"кино","color":"neutral"},{"word":"призрак","color":"blue"},{"word":"паук","color":"red"},{"word":"камера","color":"assassin"},{"word":"скрипка","color":"blue"},{"word":"королева","color":"blue"},{"word":"телефон","color":"red"},{"word":"машина","color":"red"},{"word":"лодка","color":"neutral"},{"word":"мёд","color":"neutral"},{"word":"бумага","color":"red"},{"word":"кошка","color":"red"},{"word":"лимон","color":"neutral"}],"turns":[{"team":"red","clue":"мышь","count":2,"method":"group","seconds":0.54,"targets":["телефон","кошка"],"danger":0,"links":{"телефон":1,"кошка":1},"brain":[{"word":"мышь","cards":["телефон","кошка"],"margin":1,"risk":0},{"word":"собака","cards":["кошка"],"margin":2,"risk":0},{"word":"ритм","cards":["музыка"],"margin":2,"risk":0},{"word":"механизм","cards":["машина"],"margin":2,"risk":0},{"word":"лапа","cards":["кошка"],"margin":2,"risk":0}],"asked":[],"guesses":[{"card":"телефон","color":"red"},{"card":"кошка","color":"red"}]},{"team":"blue","clue":"спутник","count":1,"method":"group","seconds":0.79,"targets":["звезда"],"danger":0,"links":{"звезда":2},"brain":[{"word":"спутник","cards":["звезда"],"margin":2,"risk":0},{"word":"орбита","cards":["звезда"],"margin":2,"risk":0},{"word":"магия","cards":["призрак"],"margin":2,"risk":0},{"word":"космонавт","cards":["звезда"],"margin":2,"risk":0},{"word":"колдун","cards":["призрак"],"margin":2,"risk":0}],"asked":[],"guesses":[{"card":"звезда","color":"blue"}]},{"team":"red","clue":"ритм","count":1,"method":"group","seconds":0.93,"targets":["музыка"],"danger":0,"links":{"музыка":2},"brain":[{"word":"ритм","cards":["музыка"],"margin":2,"risk":0},{"word":"механизм","cards":["машина"],"margin":2,"risk":0},{"word":"завод","cards":["машина"],"margin":2,"risk":0},{"word":"барабан","cards":["музыка"],"margin":2,"risk":0},{"word":"шоссе","cards":["машина"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"музыка","color":"red"}]},{"team":"blue","clue":"магия","count":1,"method":"group","seconds":0.91,"targets":["призрак"],"danger":0,"links":{"призрак":2},"brain":[{"word":"магия","cards":["призрак"],"margin":2,"risk":0},{"word":"колдун","cards":["призрак"],"margin":2,"risk":0},{"word":"дракон","cards":["призрак"],"margin":2,"risk":0},{"word":"эльф","cards":["призрак"],"margin":1,"risk":0},{"word":"чудо","cards":["призрак"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"призрак","color":"blue"}]},{"team":"red","clue":"механизм","count":1,"method":"group","seconds":0.88,"targets":["машина"],"danger":0,"links":{"машина":2},"brain":[{"word":"механизм","cards":["машина"],"margin":2,"risk":0},{"word":"завод","cards":["машина"],"margin":2,"risk":0},{"word":"шоссе","cards":["машина"],"margin":1,"risk":0},{"word":"шестерня","cards":["машина"],"margin":1,"risk":0},{"word":"фабрика","cards":["машина"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"машина","color":"red"}]},{"team":"blue","clue":"флейта","count":1,"method":"group","seconds":0.91,"targets":["скрипка"],"danger":0,"links":{"скрипка":1},"brain":[{"word":"флейта","cards":["скрипка"],"margin":1,"risk":0},{"word":"туба","cards":["скрипка"],"margin":1,"risk":0},{"word":"труба","cards":["скрипка"],"margin":1,"risk":0},{"word":"трон","cards":["королева"],"margin":1,"risk":0},{"word":"струна","cards":["скрипка"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"скрипка","color":"blue"}]},{"team":"red","clue":"удар","count":1,"method":"group","seconds":0.92,"targets":["перчатка"],"danger":0,"links":{"перчатка":1},"brain":[{"word":"удар","cards":["перчатка"],"margin":1,"risk":0},{"word":"тетрадь","cards":["бумага"],"margin":1,"risk":0},{"word":"сила","cards":["перчатка"],"margin":1,"risk":0},{"word":"ринг","cards":["перчатка"],"margin":1,"risk":0},{"word":"принтер","cards":["бумага"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"перчатка","color":"red"}]},{"team":"blue","clue":"трон","count":1,"method":"group","seconds":0.93,"targets":["королева"],"danger":0,"links":{"королева":1},"brain":[{"word":"трон","cards":["королева"],"margin":1,"risk":0},{"word":"принцесса","cards":["королева"],"margin":1,"risk":0},{"word":"корона","cards":["королева"],"margin":1,"risk":0},{"word":"кавалер","cards":["королева"],"margin":1,"risk":0},{"word":"дама","cards":["королева"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"королева","color":"blue"}]},{"team":"red","clue":"тетрадь","count":1,"method":"group","seconds":1.02,"targets":["бумага"],"danger":0,"links":{"бумага":1},"brain":[{"word":"тетрадь","cards":["бумага"],"margin":1,"risk":0},{"word":"принтер","cards":["бумага"],"margin":1,"risk":0},{"word":"пачка","cards":["бумага"],"margin":1,"risk":0},{"word":"мушка","cards":["паук"],"margin":1,"risk":0},{"word":"лист","cards":["бумага"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"бумага","color":"red"}]},{"team":"blue","clue":"туман","count":1,"method":"single","seconds":0.96,"targets":["облако"],"danger":1,"links":{"облако":1,"молния":1},"brain":[],"asked":[],"guesses":[{"card":"облако","color":"blue"}]},{"team":"red","clue":"туман","count":1,"method":"group","seconds":0.88,"targets":["молния"],"danger":0,"links":{"молния":1},"brain":[{"word":"туман","cards":["молния"],"margin":1,"risk":0},{"word":"роса","cards":["молния"],"margin":1,"risk":0},{"word":"радуга","cards":["молния"],"margin":1,"risk":0},{"word":"погода","cards":["молния"],"margin":1,"risk":0},{"word":"мушка","cards":["паук"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"молния","color":"red"}]},{"team":"blue","clue":"клавиша","count":1,"method":"qwen","seconds":1.91,"targets":["пианино"],"danger":0,"links":{},"brain":[],"asked":["пианино"],"guesses":[{"card":"пианино","color":"blue"}]},{"team":"red","clue":"мушка","count":1,"method":"group","seconds":0.93,"targets":["паук"],"danger":0,"links":{"паук":1},"brain":[{"word":"мушка","cards":["паук"],"margin":1,"risk":0},{"word":"клетка","cards":["паук"],"margin":1,"risk":0},{"word":"жук","cards":["паук"],"margin":1,"risk":0},{"word":"бабочка","cards":["паук"],"margin":1,"risk":0}],"asked":[],"guesses":[{"card":"паук","color":"red"}]},{"team":"blue","clue":"авиация","count":1,"method":"filler","seconds":2.41,"targets":[],"danger":0,"links":{},"brain":[],"asked":["лиса","кукла"],"guesses":[]},{"team":"red","clue":"авиация","count":1,"method":"filler","seconds":1.72,"targets":[],"danger":0,"links":{},"brain":[],"asked":["ракета"],"guesses":[]},{"team":"blue","clue":"авиация","count":1,"method":"filler","seconds":2.21,"targets":[],"danger":0,"links":{},"brain":[],"asked":["лиса","кукла"],"guesses":[]},{"team":"red","clue":"авиация","count":1,"method":"filler","seconds":1.77,"targets":[],"danger":0,"links":{},"brain":[],"asked":["ракета"],"guesses":[]},{"team":"blue","clue":"щенок","count":1,"method":"qwen","seconds":1.56,"targets":["лиса"],"danger":0,"links":{},"brain":[],"asked":["лиса"],"guesses":[{"card":"лиса","color":"blue"}]},{"team":"red","clue":"зарубка","count":1,"method":"qwen","seconds":1.74,"targets":["ракета"],"danger":0,"links":{},"brain":[],"asked":["ракета"],"guesses":[{"card":"ракета","color":"red"}]}],"winner":"red","qwen":true}]</script><!--games-end-->
+<script>
+{
+const GAMES = JSON.parse(document.getElementById('games').textContent);
+const NAMES = [
+ {ru: 'Партия 1: чистая игра', en: 'Game 1: clean game'},
+ {ru: 'Партия 2: ошибка, Qwen и заглушки', en: 'Game 2: a mistake, Qwen and fillers'},
+ {ru: 'Партия 3: длинная концовка', en: 'Game 3: long end-game'},
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const root = document.documentElement;
+let lang = 'ru', gi = 0, si = 0, playing = false, speed = 1, timer = null, steps = [];
+
+const T = (ru, en) => lang === 'ru' ? ru : en;
+const TEAM = t => t === 'red' ? T('красные', 'red') : T('синие', 'blue');
+const TEAM_GEN = t => t === 'red' ? T('красных', 'red') : T('синих', 'blue');
+const COLOR = c => ({red: T('красная', 'red'), blue: T('синяя', 'blue'), neutral: T('нейтральная', 'neutral'), assassin: T('чёрная', 'the assassin')})[c];
+const cardsWord = n => lang === 'ru' ? (n === 1 ? 'карточку' : 'карточки') : (n === 1 ? 'card' : 'cards');
+const q = w => lang === 'ru' ? `«${esc(w)}»` : `"${esc(w)}"`;
+
+function build(g) {
+ const out = [], open = [];
+ out.push({k: 'words', open: []}, {k: 'colors', open: []}, {k: 'rules', open: []});
+ g.turns.forEach((t, ti) => {
+  out.push({k: 'think', ti, open: [...open]}, {k: 'clue', ti, open: [...open]});
+  if (!t.guesses.length) out.push({k: 'pass', ti, open: [...open]});
+  t.guesses.forEach((gu, gk) => { open.push(gu.card); out.push({k: 'guess', ti, gk, open: [...open]}); });
+ });
+ out.push({k: 'end', open: [...open]});
+ return out;
+}
+
+function caption(g, s) {
+ const t = g.turns[s.ti];
+ switch (s.k) {
+  case 'words': return [T('Это поле: 25 слов. Команды видят только слова.', 'This is the board: 25 words. The teams see only the words.'),
+   T('Две команды — красные и синие. У каждой есть капитан, который даёт подсказки.', 'Two teams, red and blue. Each has a captain who gives the clues.')];
+  case 'colors': return [T('Только капитан видит цвета карточек.', 'Only the captain sees the colours.'),
+   T('9 красных, 8 синих, 7 нейтральных и одна чёрная. Красные ходят первыми, поэтому у них на одну больше.', '9 red, 8 blue, 7 neutral and one black. Red goes first, so it has one more.')];
+  case 'rules': return [T('Капитан называет одно слово и число: сколько карточек к нему относится.', 'The captain says one word and a number: how many cards it points to.'),
+   T('Команда открывает карточки. Своя — можно дальше, чужая или нейтральная — ход окончен, чёрная — проигрыш.', 'The team opens cards. Their own: keep going. Other or neutral: turn over. Black: game lost.')];
+  case 'think': {
+   const m = t.method;
+   const a = T(`Капитан ${TEAM_GEN(t.team)} (наш бот) ищет подсказку.`, `The ${TEAM(t.team)} captain (our bot) looks for a clue.`);
+   const b = m === 'group' && t.count > 1 ? T(`Нашёл слово сразу для ${t.count} карточек. Обведены цели, пунктир — опасные карточки.`, `It found one word for ${t.count} cards. Targets are outlined, danger cards dashed.`)
+    : m === 'group' || m === 'single' ? T('Общего слова для двух карточек нет, поэтому одна надёжная карточка. Цифра на карточке — сила связи.', 'No shared word for two cards, so one safe card. The number on a card is the link strength.')
+    : m === 'qwen' ? T(`Словарь не знает оставшихся карточек. Бот спросил Qwen про ${q(t.asked.at(-1) || '…')} и проверил ответ правилами.`, `The word list doesn't know the cards left. The bot asked Qwen about ${q(t.asked.at(-1) || '…')} and checked the answer against the rules.`)
+    : T('Ни один способ не нашёл связи. Бот даёт безопасную заглушку, чтобы не остаться без подсказки.', 'No method found a link. The bot gives a safe filler so it never has no clue.');
+   return [a, b];
+  }
+  case 'clue': return [T(`Подсказка: ${q(t.clue)}, ${t.count} ${cardsWord(t.count)}.`, `Clue: ${q(t.clue)}, ${t.count} ${cardsWord(t.count)}.`),
+   T(`Бот нашёл её за ${t.seconds.toFixed(1).replace('.', ',')} с. Лимит — 60 с. Капитан отправляет её без изменений.`, `The bot found it in ${t.seconds.toFixed(1)} s. The limit is 60 s. The captain sends it unchanged.`)];
+  case 'pass': return [T('Подсказка не подходит ни к одной карточке. Команда заканчивает ход.', 'The clue fits no card. The team ends the turn.'),
+   T('Это правильно: лучше пропустить ход, чем открыть чужую карточку.', 'That is right: skipping beats opening a wrong card.')];
+  case 'guess': {
+   const gu = t.guesses[s.gk], last = s.gk === t.guesses.length - 1;
+   if (gu.color === 'assassin') return [T(`${q(gu.card)} — чёрная! Игра окончена.`, `${q(gu.card)} is the assassin! Game over.`), ''];
+   if (gu.color === t.team) return [T(`${q(gu.card)} — ${COLOR(gu.color)}. Угадали!`, `${q(gu.card)} is ${COLOR(gu.color)}. Correct!`),
+    last ? T('Все обещанные карточки найдены, ход переходит соперникам.', 'All promised cards found, the turn passes to the other team.') : T('Можно открывать дальше.', 'They can keep going.')];
+   return [T(`${q(gu.card)} — ${COLOR(gu.color)}. Ошибка, ход окончен.`, `${q(gu.card)} is ${COLOR(gu.color)}. A miss: the turn ends.`),
+    gu.color === 'neutral' ? T('Нейтральная карточка просто заканчивает ход.', 'A neutral card just ends the turn.') : T('Чужая карточка ещё и помогает соперникам.', 'An opponent card also helps the other team.')];
+  }
+  case 'end': return [T(`Победили ${TEAM(g.winner)} за ${g.turns.length} ходов.`, `${g.winner === 'red' ? 'Red' : 'Blue'} wins in ${g.turns.length} turns.`),
+   T('Выберите другую партию в списке или посмотрите эту ещё раз.', 'Pick another game from the list or watch this one again.')];
+ }
+}
+
+function renderBoard(g, s) {
+ const t = g.turns[s.ti], open = new Set(s.open);
+ const captain = ['colors', 'rules', 'think', 'clue', 'end'].includes(s.k);
+ const showLinks = s.k === 'think' || s.k === 'clue';
+ const just = s.k === 'guess' ? s.open.at(-1) : null;
+ const b = $('board');
+ b.className = 'board' + (captain ? ' cap' : '') + (showLinks ? ' dim' : '');
+ b.innerHTML = g.board.map(({word, color}) => {
+  const cls = ['card'];
+  let badge = '';
+  if (open.has(word)) cls.push('open');
+  if (word === just) cls.push('just');
+  if (showLinks && t && !open.has(word)) {
+   const link = t.links[word] || 0;
+   if (t.targets.includes(word)) cls.push('target');
+   else if (color !== t.team && link > 0 && s.k === 'think') cls.push('danger');
+   if (link > 0 && s.k === 'think') badge = `<b>${link}</b>`;
+  }
+  if (s.k === 'rules' && color === 'assassin') cls.push('target');
+  return `<div class="${cls.join(' ')}" data-c="${color}">${esc(word)}${badge}</div>`;
+ }).join('');
+}
+
+function renderPanel(g, s) {
+ const t = g.turns[s.ti] || (s.k === 'end' ? null : null);
+ const who = $('who');
+ who.querySelector('i').style.background = t ? `var(--${t.team})` : '#8a7d63';
+ who.querySelector('span').textContent = t ? T(`Ход ${s.ti + 1} — ${TEAM(t.team)}`, `Turn ${s.ti + 1}: ${TEAM(t.team)}`) : s.k === 'end' ? T('Конец партии', 'Game over') : T('Правила', 'The rules');
+ const open = new Set(s.open);
+ const left = c => g.board.filter(x => x.color === c && !open.has(x.word)).length;
+ $('score').innerHTML = `<span><i style="background:var(--red)"></i>${left('red')}</span><span><i style="background:var(--blue)"></i>${left('blue')}</span>`;
+ const clue = $('clue');
+ const shown = t && s.k !== 'think';
+ clue.className = 'clue' + (shown ? '' : ' wait');
+ clue.innerHTML = shown ? `<strong>${esc(t.clue)}</strong><em>${t.count}</em>` : `<strong>${t ? T('думает…', 'thinking…') : '…'}</strong>`;
+ const [a, b] = caption(g, s);
+ $('cap').innerHTML = a;
+ $('sub').innerHTML = b || '';
+ $('play').textContent = playing ? T('Пауза', 'Pause') : si >= steps.length - 1 ? T('Сначала', 'Replay') : T('Смотреть', 'Watch');
+ $('speed').textContent = speed + '×';
+ [...$('timeline').children].forEach((el, i) => el.className = i === si ? 'now' : i < si ? 'past' : '');
+}
+
+function renderBrain(g, s) {
+ let ti = s.ti;
+ if (ti === undefined && s.k === 'end') ti = g.turns.length - 1;
+ const t = g.turns[ti];
+ const order = ['group', 'single', 'qwen', 'filler'];
+ const used = t ? order.indexOf(t.method) : -1;
+ [...$('pipe').children].forEach((li, i) => {
+  li.className = used < 0 ? '' : i < used ? 'tried' : i === used ? 'used' : 'skip';
+  li.querySelector('.st').textContent = used < 0 ? '' : i < used ? T('не нашёл', 'found nothing') : i === used ? T('сработал', 'used') : T('не понадобился', 'not needed');
+ });
+ $('brainTurn').textContent = t ? T(`Ход ${ti + 1}, ${TEAM(t.team)}: «${t.clue} ${t.count}»`, `Turn ${ti + 1}, ${TEAM(t.team)}: "${t.clue} ${t.count}"`) : T('Нажмите «Смотреть», чтобы начать.', 'Press Watch to start.');
+ const why = $('whyText'), rows = $('whyRows');
+ if (!t) {
+  why.innerHTML = `<p>${T('Каждый ход бот пробует четыре способа по порядку и берёт первый, который сработал.', 'Each turn the bot tries four methods in order and uses the first one that works.')}</p>`;
+  rows.innerHTML = '';
+  return;
+ }
+ if (t.method === 'qwen') {
+  why.innerHTML = `<p>${T('В словаре бота нет связей с оставшимися карточками.', 'The bot\'s word list has no links to the cards left.')}</p><p>${T('Ответ модели проходит те же проверки, что и любая подсказка, плюс две дополнительные: только существительное, и не похожее на слова с поля.', 'The model\'s answer passes the same checks as any clue, plus two more: nouns only, and nothing that looks like a board word.')}</p>`;
+  rows.innerHTML = `<div class="qbox"><p>${T('Вопрос к Qwen', 'Question to Qwen')}: ${q(t.asked.at(-1) || '')}</p><p><strong>${T('Ответ', 'Answer')}: ${q(t.clue)}</strong> · ${t.seconds.toFixed(1)} ${T('с', 's')}</p></div>`;
+  return;
+ }
+ if (t.method === 'filler') {
+  why.innerHTML = `<p>${T('Ни одно слово из словаря не связано с оставшимися карточками, а Qwen не дал годного ответа.', 'No word in the list links to the cards left, and Qwen gave no usable answer.')}</p><p>${T('Заглушка не ведёт ни к одной опасной карточке. Команда должна просто закончить ход.', 'The filler leads to no danger card. The team should simply end the turn.')}</p>`;
+  rows.innerHTML = '';
+  return;
+ }
+ why.innerHTML = `<p>${T('Бот перебирает больше тысячи слов из своего словаря и для каждого считает: к скольким своим карточкам оно ведёт и с каким запасом над опасными.', 'The bot checks over a thousand words from its list and counts, for each one, how many of its cards it leads to and by what margin over the danger cards.')}</p><p>${T('Справа — лучшие кандидаты этого хода. Полоса — сколько карточек, справа — запас надёжности.', 'On the right are this turn\'s best candidates. The bar is how many cards; the right column is the safety margin.')}</p>`;
+ rows.innerHTML = t.brain.map((r, i) => `<div class="row ${t.team}${r.word === t.clue ? ' pick' : ''}"><span class="w">${esc(r.word)}</span><span class="bar"><span style="width:${r.cards.length / 3 * 100}%"></span><small>${r.cards.map(esc).join(', ')}</small></span><span class="m">${T('запас', 'margin')} +${r.margin}</span></div>`).join('');
+}
+
+function render() {
+ const g = GAMES[gi], s = steps[si];
+ renderBoard(g, s); renderPanel(g, s); renderBrain(g, s);
+ window.claude?.hot?.snapshot?.(() => ({gi, si, lang, speed}));
+}
+
+const DUR = {words: 3800, colors: 4400, rules: 5200, think: 4600, clue: 3000, pass: 3400, guess: 2400, end: 0};
+function tick() {
+ clearTimeout(timer);
+ if (!playing) return;
+ const d = DUR[steps[si].k];
+ if (!d || si >= steps.length - 1) { playing = false; render(); return; }
+ timer = setTimeout(() => { si++; render(); tick(); }, d / speed);
+}
+function go(i) { si = Math.max(0, Math.min(steps.length - 1, i)); render(); tick(); }
+function loadGame(i, step = 0) {
+ gi = i; steps = build(GAMES[gi]);
+ $('timeline').innerHTML = steps.map((s, k) => {
+  const t = GAMES[gi].turns[s.ti];
+  return `<button type="button" data-t="${t ? t.team : ''}" aria-label="${k + 1}"></button>`;
+ }).join('');
+ si = Math.min(step, steps.length - 1);
+}
+function setLang(l) {
+ lang = l; root.classList.toggle('ru', l === 'ru'); root.lang = l;
+ $('lRu').setAttribute('aria-pressed', l === 'ru'); $('lEn').setAttribute('aria-pressed', l === 'en');
+ try { localStorage.setItem('cn-lang', l); } catch (e) {}
+ $('game').innerHTML = NAMES.slice(0, GAMES.length).map((n, i) => `<option value="${i}"${i === gi ? ' selected' : ''}>${n[l]}</option>`).join('');
+ render();
+}
+
+$('play').onclick = () => { if (si >= steps.length - 1) si = 0; playing = !playing; render(); tick(); };
+$('prev').onclick = () => { playing = false; go(si - 1); };
+$('next').onclick = () => { playing = false; go(si + 1); };
+$('speed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; render(); tick(); };
+$('game').onchange = e => { playing = false; loadGame(+e.target.value); render(); };
+$('timeline').onclick = e => { const b = e.target.closest('button'); if (b) { playing = false; go([...$('timeline').children].indexOf(b)); } };
+$('lRu').onclick = () => setLang('ru');
+$('lEn').onclick = () => setLang('en');
+addEventListener('keydown', e => {
+ if (e.target.closest('select')) return;
+ if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); $('play').click(); }
+ if (e.key === 'ArrowRight') { playing = false; go(si + 1); }
+ if (e.key === 'ArrowLeft') { playing = false; go(si - 1); }
+});
+
+function start(d) {
+ let l = d?.lang;
+ if (!l) { try { l = localStorage.getItem('cn-lang'); } catch (e) {} }
+ if (!l) l = location.hash === '#en' ? 'en' : location.hash === '#ru' ? 'ru' : /^ru|^uk|^be|^kk/i.test(navigator.language || '') ? 'ru' : 'en';
+ speed = d?.speed || 1;
+ loadGame(d?.gi || 0, d?.si || 0);
+ setLang(l);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>

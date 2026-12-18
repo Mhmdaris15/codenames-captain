@@ -23,6 +23,7 @@ from urllib.request import urlopen
 
 from .board import Board
 from .clue_rules import allowed_words, validate_clue
+from .russian import dictionary_entries, russian_words
 from .vectors import MODEL, closest_match
 
 MAX_COUNT = 3  # Никогда не обещаем больше 3 карточек: так команде проще угадать.
@@ -126,7 +127,9 @@ def qwen_clue(board: Board, start: float) -> str | None:
     """Попросить у Qwen ассоциацию к своей карточке и проверить её правилами."""
     if not ollama_ready():
         return None
-    for card in board["ours"][:MAX_QWEN_CALLS]:
+    # Сначала спрашиваем про карточки, которых нет в нашем словаре: там Qwen нужнее всего.
+    unknown_first = sorted(board["ours"], key=lambda c: c in MODEL or c.replace("ё", "е") in MODEL)
+    for card in unknown_first[:MAX_QWEN_CALLS]:
         left = TIME_BUDGET - (time.monotonic() - start)
         if left < 5:
             break
@@ -136,7 +139,10 @@ def qwen_clue(board: Board, start: float) -> str | None:
             left,
         )
         words = [w.lower() for w in re.findall(r"[А-Яа-яЁё]+", answer or "")]
-        for word in [w for w in words if w not in QWEN_FILLER][:3]:
+        for answer_word in [w for w in words if w not in QWEN_FILLER][:3]:
+            word = qwen_noun(answer_word, board)
+            if word is None:
+                continue
             clue = f"{word} 1"
             try:
                 validate_clue(clue, board)
@@ -146,6 +152,24 @@ def qwen_clue(board: Board, start: float) -> str | None:
             if danger(word, board) == 0:
                 return clue
     return None
+
+
+def qwen_noun(word: str, board: Board) -> str | None:
+    """Дополнительная проверка только для ответов Qwen, которая строже общих правил.
+
+    Берём только существительное и ставим его в начальную форму («росы» → «роса»).
+    Отбрасываем слово, если его первые 4 буквы совпадают с началом слова на карточке:
+    так ловим похожие слова, которых нет в families.txt («картошка» при «картофель»).
+    """
+    nouns = [entry for entry in dictionary_entries(word) if "NOUN" in entry.tag]
+    if not nouns:
+        return None
+    word = nouns[0].normal_form
+    start = word.replace("ё", "е")[:4]
+    for card in board["all"]:
+        if any(w.replace("ё", "е")[:4] == start for w in russian_words(card)):
+            return None
+    return word
 
 
 def filler_clue(candidates: list[str], board: Board) -> str | None:

@@ -41,6 +41,9 @@ CASES = [
     ("answer is a board word", lambda q: "Гриб", 40, None),
     ("answer shares a root with a card", lambda q: "грибной", 40, None),
     ("answer in English", lambda q: "mushroom", 40, None),
+    ("plural turns into base form", lambda q: "Мухоморы", 40, "мухомор 1"),
+    ("looks like a card (сапожник/сапог)", lambda q: "Сапожник", 40, None),
+    ("not a noun", lambda q: "Ядовитый", 40, None),
     ("ask() raises an error", fail, 40, None),
     ("ask() hangs", hang, 8, None),
 ]
