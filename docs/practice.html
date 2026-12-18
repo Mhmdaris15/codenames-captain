@@ -59,7 +59,9 @@ button.card:disabled{cursor:default}
 .hint{color:#5a4f3c;margin:0;font-size:15px;min-height:1.5em}
 .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .controls button{min-height:44px;border-radius:8px;border:2px solid var(--card-ink);background:none;padding:0 14px;font-weight:600;color:var(--card-ink)}
-.controls .main{background:var(--card-ink);color:var(--paper)}
+.controls .main{background:var(--red);border-color:var(--red);color:#fff}
+.controls .main:hover{background:#9e0e26;border-color:#9e0e26}
+#go{background:var(--blue);border-color:var(--blue);color:#fff}
 .controls button:disabled{opacity:.4;cursor:default}
 .log{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:4px;font-size:14px;max-height:180px;overflow:auto}
 .log li{display:flex;gap:8px;align-items:baseline}.log b{font-family:Oswald,sans-serif;font-weight:600;text-transform:uppercase}
@@ -116,7 +118,7 @@ footer{border-top:2px solid var(--line);padding:18px 0 30px;font-size:14px;color
    <button id="end" type="button"><span class="ru">Закончить ход</span><span class="en">End turn</span></button>
    <button id="go" type="button" class="main" hidden><span class="ru">Ход синих</span><span class="en">Blue's turn</span></button>
    <button id="peek" type="button" aria-pressed="false"><span class="ru">Глазами капитана</span><span class="en">Captain's view</span></button>
-   <button id="new" type="button" class="main"><span class="ru">Новая партия</span><span class="en">New game</span></button>
+   <button id="new" type="button"><span class="ru">Новая партия</span><span class="en">New game</span></button>
   </div>
   <ol class="log" id="log"></ol>
  </div>

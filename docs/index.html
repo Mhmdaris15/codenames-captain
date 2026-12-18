@@ -26,13 +26,15 @@ header{padding:22px 0 0;display:flex;justify-content:flex-end}
 .hero p{font-size:18px;max-width:52ch;margin:14px 0 0;color:var(--soft)}
 .mini{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;transform:rotate(-2deg)}
 .mini span{aspect-ratio:1.45;border-radius:6px;background:var(--paper);border:2px solid #b9a679;display:grid;place-items:center;font:500 clamp(11px,1.4vw,15px)/1.1 Oswald,sans-serif;color:var(--card-ink)}
-.mini .r{background:var(--red);color:#fff;border-color:transparent}.mini .b{background:var(--blue);color:#fff;border-color:transparent}.mini .k{background:var(--card-ink);color:#f3ead2;border-color:transparent}
+.mini .r{background:var(--red);color:#fff;border-color:transparent}.mini .b{background:var(--blue);color:#fff;border-color:transparent}.mini .k{background:var(--card-ink);color:#f3ead2;border-color:#8a7d60}
 .go{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:0 0 34px;margin:0;list-style:none}
 .go a{display:grid;gap:8px;align-content:start;height:100%;text-decoration:none;background:var(--paper);color:var(--card-ink);border:2px solid var(--card-ink);border-radius:12px;padding:18px 20px 20px}
 .go a:hover{transform:translateY(-2px)}
-.go li:first-child a{background:var(--card-ink);color:var(--paper)}
+.go li:first-child a{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
 .go p{margin:0;font-size:15px;line-height:1.5}
-.go b{font-weight:600;font-size:15px}
+.go b{justify-self:start;margin-top:6px;font-weight:600;font-size:16px;min-height:44px;display:inline-flex;align-items:center;padding:0 20px;border-radius:8px;border:2px solid var(--card-ink)}
+.go li:first-child b{background:var(--red);border-color:var(--red);color:#fff;font-size:18px;padding:0 26px}
+.go a:hover b{background:var(--card-ink);color:var(--paper)}.go li:first-child a:hover b{background:#9e0e26;border-color:#9e0e26}
 .run{border-top:2px solid var(--line);padding:24px 0 36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
 .run p{margin:8px 0 0;color:var(--soft)}
 pre{margin:10px 0 0;background:var(--paper);color:var(--card-ink);border-radius:10px;padding:12px 14px;overflow-x:auto;font:14px/1.6 ui-monospace,Consolas,monospace}
@@ -56,7 +58,7 @@ pre{margin:10px 0 0;background:var(--paper);color:var(--card-ink);border-radius:
  </div>
 </section>
 <ul class="go">
- <li><a href="practice.html"><h2><span class="ru">Тренировка</span><span class="en">Practice</span></h2><p><span class="ru">Вы угадываете, бот — ваш капитан. Поля из 400 слов игры. После хода видно, почему бот дал такую подсказку.</span><span class="en">You guess, the bot is your captain. Boards use the game's 400 words. After each turn you see why the bot gave its clue.</span></p><b><span class="ru">Играть</span><span class="en">Play</span></b></a></li>
+ <li><a href="practice.html"><h2><span class="ru">Тренировка</span><span class="en">Practice</span></h2><p><span class="ru">Вы угадываете, бот — ваш капитан. Поля из 400 слов игры. После хода видно, почему бот дал такую подсказку.</span><span class="en">You guess, the bot is your captain. Boards use the game's 400 words. After each turn you see why the bot gave its clue.</span></p><b>▶&nbsp;<span class="ru">Играть</span><span class="en">Play</span></b></a></li>
  <li><a href="how-it-plays.html"><h2><span class="ru">Повтор партий</span><span class="en">Replays</span></h2><p><span class="ru">Нажмите «Смотреть», и бот сыграет целую партию на ваших глазах — как видео.</span><span class="en">Press Watch and the bot plays a whole game in front of you, like a video.</span></p><b><span class="ru">Смотреть</span><span class="en">Watch</span></b></a></li>
  <li><a href="field-manual.html"><h2><span class="ru">Инструкция</span><span class="en">Field manual</span></h2><p><span class="ru">Правила хакатона, тренировочное поле, карта кода, чек-лист установки и короткий тест.</span><span class="en">Hackathon rules, a practice board, a code map, a setup checklist and a short quiz.</span></p><b><span class="ru">Читать</span><span class="en">Read</span></b></a></li>
 </ul>

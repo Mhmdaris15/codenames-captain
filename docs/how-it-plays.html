@@ -54,7 +54,7 @@ header p{margin:4px 0 0;color:var(--soft);max-width:60ch}
 .card.danger b{background:var(--red)}
 .dim .card:not(.target):not(.danger):not(.open):not([data-c=assassin]){opacity:.75}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 0;padding:0;list-style:none;color:var(--soft);font-size:14px}
-.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;box-shadow:0 0 0 1px #8a7d60}
 
 .panel{background:var(--paper);color:var(--card-ink);border-radius:12px;padding:20px 22px 18px;border:2px solid var(--card-ink)}
 .turn{display:flex;justify-content:space-between;gap:12px;align-items:center;font-weight:600}
@@ -73,7 +73,8 @@ header p{margin:4px 0 0;color:var(--soft);max-width:60ch}
 .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
 .controls button,.controls select{min-height:44px;border-radius:8px;border:2px solid var(--card-ink);background:none;padding:0 14px;font-weight:600;color:var(--card-ink)}
 .controls select{font:600 16px "IBM Plex Sans",sans-serif;background:var(--paper)}
-#play{background:var(--card-ink);color:var(--paper);min-width:120px}
+#play{background:var(--red);border-color:var(--red);color:#fff;min-width:140px;font-size:17px}
+#play:hover{background:#9e0e26;border-color:#9e0e26}
 .timeline{display:flex;gap:2px;margin:16px 0 0;height:22px;align-items:end}
 .timeline button{flex:1;height:12px;border:0;border-radius:2px;padding:0;background:#b7a77f}
 .timeline button[data-t=red]{background:var(--red)}.timeline button[data-t=blue]{background:var(--blue)}
