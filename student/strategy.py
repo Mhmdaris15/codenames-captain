@@ -1,0 +1,156 @@
+"""Кнопка «Предложить шифр» вызывает get_clue(board) на ноутбуке капитана.
+
+Стратегия перебирает четыре способа по очереди и берёт первый, который сработал:
+
+1. group_clue  — одно слово сразу для 2–3 своих карточек. Карточка засчитывается,
+                 только если слово связано с ней сильнее, чем с любой опасной.
+2. single_clue — стартовая логика: лучшее слово для одной своей карточки.
+3. qwen_clue   — если словарь не знает наших карточек, спрашиваем Qwen.
+                 Только когда Ollama уже запущена, не больше MAX_QWEN_CALLS
+                 запросов и не дольше TIME_BUDGET секунд.
+4. filler_clue — допустимое слово, которое не связано ни с одной опасной
+                 карточкой. Так бот никогда не остаётся без подсказки.
+
+The strategy tries four methods in order and uses the first that works:
+group clue (2–3 cards) → single clue → Qwen (if Ollama is running) → safe filler.
+"""
+
+import json
+import re
+import threading
+import time
+from urllib.request import urlopen
+
+from .board import Board
+from .clue_rules import allowed_words, validate_clue
+from .vectors import MODEL, closest_match
+
+MAX_COUNT = 3  # Никогда не обещаем больше 3 карточек: так команде проще угадать.
+ASSASSIN_WEIGHT = 1.25  # Связь с чёрной карточкой опаснее остальных.
+TIME_BUDGET = 40  # Секунд на одну подсказку. Лимит соревнования — 60.
+MAX_QWEN_CALLS = 3  # Запросов к модели на одну подсказку. Лимит — 10.
+QWEN_MODEL = "qwen2.5:1.5b"
+# Слова, которыми маленькая модель любит начинать ответ: «Ответ: ...», «Это ...».
+QWEN_FILLER = {"ответ", "слово", "это", "ассоциация", "существительное", "одно", "конечно"}
+
+
+def get_clue(board: Board) -> str:
+    """Вернуть подсказку вида «слово число», перебирая способы по порядку."""
+    start = time.monotonic()
+    candidates = allowed_words(list(MODEL), board)
+    methods = (
+        ("group", lambda: group_clue(candidates, board)),
+        ("single", lambda: single_clue(candidates, board)),
+        ("qwen", lambda: qwen_clue(board, start)),
+        ("filler", lambda: filler_clue(candidates, board)),
+    )
+    for name, method in methods:
+        clue = method()
+        if clue:
+            print(f"[strategy] {name}: {clue}", flush=True)
+            return clue
+    raise ValueError("Не удалось подобрать подсказку.")
+
+
+def danger(word: str, board: Board) -> float:
+    """Насколько слово связано с чужими, нейтральными и чёрной карточками."""
+    other = closest_match(word, board["opponents"] + board["neutral"])
+    black = closest_match(word, board["assassin"])
+    return max(other, ASSASSIN_WEIGHT * black)
+
+
+def group_clue(candidates: list[str], board: Board) -> str | None:
+    """Найти слово, которое надёжно указывает на как можно больше своих карточек."""
+    best_word, best_cards, best_key = None, [], None
+    for word in candidates:
+        risk = danger(word, board)
+        links = {card: closest_match(word, [card]) for card in board["ours"]}
+        # Карточка засчитывается, только если связь с ней сильнее любой опасной.
+        cards = [card for card, link in links.items() if link > risk]
+        if not cards:
+            continue
+        cards = sorted(cards, key=lambda card: -links[card])[:MAX_COUNT]
+        weakest = min(links[card] for card in cards)
+        # Сначала больше карточек, потом больший запас над опасностью.
+        key = (len(cards), weakest - risk, -risk, word)
+        if best_key is None or key > best_key:
+            best_word, best_cards, best_key = word, cards, key
+    if best_word is None:
+        return None
+    return f"{best_word} {len(best_cards)}"
+
+
+def single_clue(candidates: list[str], board: Board) -> str | None:
+    """Стартовая логика: лучшее слово для одной карточки, но без риска с чёрной."""
+    best_word, best_score = None, None
+    for word in candidates:
+        own = closest_match(word, board["ours"])
+        black = closest_match(word, board["assassin"])
+        if own == 0 or ASSASSIN_WEIGHT * black >= own:
+            continue
+        score = own - danger(word, board)
+        if best_score is None or (score, word) > (best_score, best_word):
+            best_word, best_score = word, score
+    return f"{best_word} 1" if best_word else None
+
+
+def ollama_ready() -> bool:
+    """Проверить за 1 секунду, что Ollama запущена и модель уже скачана."""
+    try:
+        with urlopen("http://127.0.0.1:11434/api/tags", timeout=1) as response:
+            models = json.load(response).get("models", [])
+        return any(model.get("name") == QWEN_MODEL for model in models)
+    except Exception:
+        return False
+
+
+def ask_with_timeout(question: str, seconds: float) -> str | None:
+    """Спросить Qwen, но не ждать дольше seconds. При любой ошибке вернуть None."""
+    from support.llm import ask
+
+    result: list[str] = []
+
+    def run() -> None:
+        try:
+            result.append(ask(question))
+        except Exception as error:
+            print(f"[strategy] Qwen error: {error}", flush=True)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return result[0] if result else None
+
+
+def qwen_clue(board: Board, start: float) -> str | None:
+    """Попросить у Qwen ассоциацию к своей карточке и проверить её правилами."""
+    if not ollama_ready():
+        return None
+    for card in board["ours"][:MAX_QWEN_CALLS]:
+        left = TIME_BUDGET - (time.monotonic() - start)
+        if left < 5:
+            break
+        answer = ask_with_timeout(
+            f"Назови одно русское существительное, которое ассоциируется со словом "
+            f"«{card}». Ответь только одним словом.",
+            left,
+        )
+        words = [w.lower() for w in re.findall(r"[А-Яа-яЁё]+", answer or "")]
+        for word in [w for w in words if w not in QWEN_FILLER][:3]:
+            clue = f"{word} 1"
+            try:
+                validate_clue(clue, board)
+            except ValueError:
+                continue
+            # Если словарь знает это слово, оно не должно вести к опасной карточке.
+            if danger(word, board) == 0:
+                return clue
+    return None
+
+
+def filler_clue(candidates: list[str], board: Board) -> str | None:
+    """Последний шанс: допустимое слово с наименьшей связью с опасными карточками."""
+    if not candidates:
+        return None
+    word = min(candidates, key=lambda word: (danger(word, board), word))
+    return f"{word} 1"

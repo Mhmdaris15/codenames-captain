@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local tool caches
+.impeccable/
+
+# Official Codenames rules (copyrighted). Read them at https://codenames.me/rules.pdf
+rules.pdf

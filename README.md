@@ -1,0 +1,166 @@
+# Codenames Captain
+
+**English** | [Русский](README.ru.md)
+
+[![Tests](https://github.com/Mhmdaris15/codenames-captain/actions/workflows/tests.yml/badge.svg)](https://github.com/Mhmdaris15/codenames-captain/actions/workflows/tests.yml)
+
+Our team's bot for the ITMO Python course hackathon. On the last class, teams play
+[Codenames](https://codenames.typeowl.ru) against each other. **The bot is the spymaster:** it
+looks at the board and gives a one-word clue with a number. **The team guesses** which cards the clue points to.
+
+New to the project? Open the **[field manual](docs/field-manual.html)** first. It's an
+interactive guide in English and Russian, with a practice board, the rules, a code map, a setup
+checklist and a short quiz for the team. Download the file and open it in any browser.
+
+## Contents
+
+- [Quick start](#quick-start)
+- [Game day](#game-day)
+- [Hackathon rules](#hackathon-rules)
+- [How the bot picks a clue](#how-the-bot-picks-a-clue)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Known limitations](#known-limitations)
+- [Credits](#credits)
+
+## Quick start
+
+You need Python 3.10 or newer, on Windows, macOS or Linux.
+
+```bash
+git clone https://github.com/Mhmdaris15/codenames-captain.git
+cd codenames-captain
+python setup_bot.py   # once: installs Playwright, pymorphy3 and Chromium
+python agent.py       # every game: opens the game site with our button
+```
+
+In the browser that opens, join a room as the captain. On your turn, click
+**«Предложить шифр»** (suggest a clue) and send the clue with **«+»**.
+
+If `setup_bot.py` ends with `Failed to install browsers` but Chromium was installed before,
+the bot may still work. Run `python agent.py` and check.
+
+### Optional: Qwen
+
+The bot only needs the language model for cards its word list doesn't know. To turn this on:
+
+1. Install [Ollama](https://ollama.com/download) and keep it open.
+2. Download the model once, before game day (about 1 GB):
+   ```bash
+   ollama pull qwen2.5:1.5b
+   ```
+3. Check it: `python -c "from support.llm import ask; print(ask('Привет'))"`
+
+If Ollama isn't running, the bot skips this step and still gives a clue.
+
+## Game day
+
+1. The captain runs `python agent.py` on their laptop and joins the room as captain.
+2. On each turn the captain clicks «Предложить шифр». The clue appears in the input box.
+3. The captain sends it **exactly as it is** with «+». Editing it by hand is against the rules.
+4. The team discusses and opens cards. Stop when unsure: a neutral card ends the turn, an
+   opponent card helps them, and the assassin (black card) loses the game.
+
+Before the game: charge the laptop, open Ollama if you use it, and get one test clue in a practice
+room. Keep a second laptop with the project ready as a backup.
+
+## Hackathon rules
+
+From the course instructor's announcement. Breaking any of them means a technical loss.
+
+| Rule | What it means for the code |
+|---|---|
+| Only one LLM at clue time: `qwen2.5:1.5b` | No ChatGPT, Claude or other models during the game. Word lists and dictionaries are fine |
+| At most 10 model calls and 1 minute per clue | The bot uses at most 3 calls and stops after 40 seconds |
+| The clue is one Russian word and a number | `validate_clue()` rejects anything else |
+| No board words, their forms or same-root words; no abbreviations or hyphenated words | Checked with pymorphy3 and `student/data/families.txt` |
+| No other LLMs or manual edits during the game; the algorithm is fixed in advance | The captain sends what the bot gives |
+| It must not crash without internet | The strategy works offline; Qwen runs locally and is optional |
+| The team must be able to explain the code | Read this file and the field manual |
+
+The winning team gets 20 exam points. Full game rules: [codenames.me/rules.pdf](https://codenames.me/rules.pdf).
+
+## How the bot picks a clue
+
+The button calls `get_clue(board)` in [`student/strategy.py`](student/strategy.py). It tries four
+methods in order and uses the first one that works:
+
+| # | Method | What it does |
+|---|---|---|
+| 1 | `group_clue` | Finds a word for up to 3 of our cards at once. A card only counts if the word is linked to it **more strongly than to any opponent, neutral or assassin card**. Prefers more cards, then a bigger safety margin |
+| 2 | `single_clue` | The starter logic: the best word for one card. Never picks a word linked to the assassin |
+| 3 | `qwen_clue` | If our cards aren't in the word list and Ollama is running, asks Qwen for an association, then checks it against the rules |
+| 4 | `filler_clue` | A legal word linked to no dangerous card. It only exists so the bot never fails to give a clue |
+
+**Where the links come from:** [`student/vectors.py`](student/vectors.py) reads
+[`student/слова_для_подсказок.txt`](student/слова_для_подсказок.txt). Each line is one topic, such as
+`зима мороз метель лёд …`. Two words are linked if they're on the same line, and the link is stronger
+the more lines they share.
+
+**Settings** at the top of `strategy.py`:
+
+| Name | Value | Meaning |
+|---|---|---|
+| `MAX_COUNT` | 3 | Never promise more than 3 cards |
+| `ASSASSIN_WEIGHT` | 1.25 | A link to the assassin counts 25% more than other danger |
+| `TIME_BUDGET` | 40 | Seconds per clue (the limit is 60) |
+| `MAX_QWEN_CALLS` | 3 | Model calls per clue (the limit is 10) |
+
+The console shows which method gave each clue, for example `[strategy] group: орбита 2`.
+
+## Project structure
+
+```
+codenames-captain/
+├── agent.py                   start the bot (run before every game)
+├── setup_bot.py               install the libraries (run once)
+├── student/                   our part
+│   ├── strategy.py            how a clue is chosen: edit this
+│   ├── vectors.py             word links from the topic file
+│   ├── слова_для_подсказок.txt  188 topic lines: the bot's vocabulary
+│   ├── clue_rules.py          rule checks: allowed_words, validate_clue
+│   ├── russian.py             word forms and same-root families
+│   ├── board.py               the board format get_clue receives
+│   └── data/                  families.txt and its source
+├── support/                   starter plumbing: leave as it is
+│   ├── browser.py             opens Chromium and adds the button
+│   ├── button.js              reads card colours from the page
+│   └── llm.py                 ask(): talks to Qwen through Ollama
+├── tests/                     offline checks, also run by GitHub Actions
+└── docs/field-manual.html     interactive guide (EN/RU)
+```
+
+## Testing
+
+Both checks run offline, with no browser or Ollama needed:
+
+```bash
+python tests/check_strategy.py       # clues are legal, safe and fast on sample boards
+python tests/check_qwen_fallback.py  # the Qwen step, tested with a fake model
+```
+
+[GitHub Actions](.github/workflows/tests.yml) runs them on every push and pull request, on
+Windows and Linux with Python 3.12 and 3.13. If the badge at the top is red, don't take that
+version to the game.
+
+## Known limitations
+
+These numbers come from tests on a sample list of 133 common nouns, not the game's real word list.
+
+- **The vocabulary is small.** About 17% of common words aren't in the topic file. In simulated
+  games, the bot ran out of meaningful clues after about 7.6 of 9 cards. Adding topic lines to
+  `слова_для_подсказок.txt` is the most useful improvement.
+- **Mostly 1–2 card clues.** 2-card clues need a topic line that contains both cards. On full
+  boards the bot averaged 1.6 cards per clue on the first turn, and 1.1 cards per turn over a whole game.
+- **Filler clues aren't real hints.** If a clue doesn't seem to fit any card, end the turn.
+- Without Ollama, cards outside the vocabulary only get filler clues.
+
+## Credits
+
+- Starter code (`agent.py`, `setup_bot.py`, `support/`, and the original `student/` files) by the
+  course instructor. The strategy, tests, workflow, docs and field manual were added by our team.
+- `student/data/families.txt` is adapted from [MorphyNet](https://github.com/kbatsuren/MorphyNet)
+  by Khuyagbaatar Batsuren, Gábor Bella and Fausto Giunchiglia, under
+  [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). See
+  [`student/data/SOURCES.md`](student/data/SOURCES.md).
+- Codenames is a board game by Vlaada Chvátil, published by Czech Games Edition.

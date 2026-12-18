@@ -1,0 +1,40 @@
+name: Tests
+
+# Runs the offline strategy checks on every push and pull request,
+# so a change that breaks the bot shows up before game day.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.12", "3.13"]
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Only the dictionary library is needed: the checks run without a browser or Ollama.
+      - name: Install pymorphy3
+        run: python -m pip install pymorphy3==2.0.6
+
+      - name: Compile every Python file
+        run: python -m compileall -q agent.py setup_bot.py student support tests
+
+      - name: Strategy checks
+        run: python tests/check_strategy.py
+
+      - name: Qwen fallback checks
+        run: python tests/check_qwen_fallback.py
