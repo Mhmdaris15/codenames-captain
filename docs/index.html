@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codenames Captain</title>
+<meta name="claude:search" content="The start page of a student team's Codenames spymaster bot, in Russian and English. It links to a practice game where you guess against the bot's clues, an animated replay of games the bot played, and an interactive field manual for the hackathon. Manila dossier look with red and blue cards.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9d49c,#1b1811);--paper:#fbf4df;--ink:light-dark(#1c1914,#f3ead2);--soft:light-dark(#5a4f3c,#c9bc9c);--line:light-dark(#1c1914,#f3ead2);--red:#c4122f;--blue:#1f4fc9;--card-ink:#1c1914}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+:root.ru .en,:root:not(.ru) .ru{display:none}
+h1,h2{font-family:Oswald,"Arial Narrow",sans-serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(36px,6vw,64px)}h2{font-size:24px}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+header{padding:22px 0 0;display:flex;justify-content:flex-end}
+.lang{display:flex;border:2px solid var(--line);border-radius:999px;overflow:hidden}
+.lang button{font:inherit;color:inherit;border:0;background:none;padding:8px 16px;min-height:44px;font-weight:600;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:center;padding:30px 0 34px}
+.hero p{font-size:18px;max-width:52ch;margin:14px 0 0;color:var(--soft)}
+.mini{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;transform:rotate(-2deg)}
+.mini span{aspect-ratio:1.45;border-radius:6px;background:var(--paper);border:2px solid #b9a679;display:grid;place-items:center;font:500 clamp(11px,1.4vw,15px)/1.1 Oswald,sans-serif;color:var(--card-ink)}
+.mini .r{background:var(--red);color:#fff;border-color:transparent}.mini .b{background:var(--blue);color:#fff;border-color:transparent}.mini .k{background:var(--card-ink);color:#f3ead2;border-color:transparent}
+.go{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:0 0 34px;margin:0;list-style:none}
+.go a{display:grid;gap:8px;align-content:start;height:100%;text-decoration:none;background:var(--paper);color:var(--card-ink);border:2px solid var(--card-ink);border-radius:12px;padding:18px 20px 20px}
+.go a:hover{transform:translateY(-2px)}
+.go li:first-child a{background:var(--card-ink);color:var(--paper)}
+.go p{margin:0;font-size:15px;line-height:1.5}
+.go b{font-weight:600;font-size:15px}
+.run{border-top:2px solid var(--line);padding:24px 0 36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.run p{margin:8px 0 0;color:var(--soft)}
+pre{margin:10px 0 0;background:var(--paper);color:var(--card-ink);border-radius:10px;padding:12px 14px;overflow-x:auto;font:14px/1.6 ui-monospace,Consolas,monospace}
+@media(max-width:860px){.hero,.run{grid-template-columns:minmax(0,1fr)}.go{grid-template-columns:minmax(0,1fr)}.mini{transform:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="lang" role="group" aria-label="Language"><button id="lRu" type="button">Русский</button><button id="lEn" type="button">English</button></div></header>
+<main>
+<section class="hero">
+ <div>
+  <h1>Codenames Captain</h1>
+  <p><span class="ru">Бот нашей команды для хакатона ИТМО: он капитан и загадывает слово с числом, а мы угадываем. Начните с тренировки — это 5 минут, ничего устанавливать не нужно.</span><span class="en">Our team's bot for the ITMO hackathon: it is the captain and gives a word and a number, and we guess. Start with practice: five minutes, nothing to install.</span></p>
+ </div>
+ <div class="mini" aria-hidden="true">
+  <span>луна</span><span class="r">орбита</span><span>замок</span><span class="b">кит</span><span>мост</span>
+  <span class="r">звезда</span><span>банк</span><span>часы</span><span>лёд</span><span class="b">рыба</span>
+  <span>корона</span><span>снег</span><span class="k">нож</span><span>лес</span><span class="r">ракета</span>
+ </div>
+</section>
+<ul class="go">
+ <li><a href="practice.html"><h2><span class="ru">Тренировка</span><span class="en">Practice</span></h2><p><span class="ru">Вы угадываете, бот — ваш капитан. Поля из 400 слов игры. После хода видно, почему бот дал такую подсказку.</span><span class="en">You guess, the bot is your captain. Boards use the game's 400 words. After each turn you see why the bot gave its clue.</span></p><b><span class="ru">Играть</span><span class="en">Play</span></b></a></li>
+ <li><a href="how-it-plays.html"><h2><span class="ru">Повтор партий</span><span class="en">Replays</span></h2><p><span class="ru">Нажмите «Смотреть», и бот сыграет целую партию на ваших глазах — как видео.</span><span class="en">Press Watch and the bot plays a whole game in front of you, like a video.</span></p><b><span class="ru">Смотреть</span><span class="en">Watch</span></b></a></li>
+ <li><a href="field-manual.html"><h2><span class="ru">Инструкция</span><span class="en">Field manual</span></h2><p><span class="ru">Правила хакатона, тренировочное поле, карта кода, чек-лист установки и короткий тест.</span><span class="en">Hackathon rules, a practice board, a code map, a setup checklist and a short quiz.</span></p><b><span class="ru">Читать</span><span class="en">Read</span></b></a></li>
+</ul>
+<section class="run">
+ <div>
+  <h2><span class="ru">Запуск настоящего бота</span><span class="en">Running the real bot</span></h2>
+  <p><span class="ru">Только на ноутбуке капитана, перед игрой.</span><span class="en">Only on the captain's laptop, before the game.</span></p>
+  <pre>git clone https://github.com/Mhmdaris15/codenames-captain.git
+cd codenames-captain
+python setup_bot.py
+python agent.py</pre>
+ </div>
+ <div>
+  <h2><span class="ru">Код и документация</span><span class="en">Code and docs</span></h2>
+  <p><span class="ru">Всё лежит в репозитории: <a href="https://github.com/Mhmdaris15/codenames-captain">github.com/Mhmdaris15/codenames-captain</a>. Там же README на русском и английском.</span><span class="en">Everything is in the repository: <a href="https://github.com/Mhmdaris15/codenames-captain">github.com/Mhmdaris15/codenames-captain</a>, with READMEs in Russian and English.</span></p>
+ </div>
+</section>
+</main>
+</div>
+<script>
+{
+const root = document.documentElement, ru = document.getElementById('lRu'), en = document.getElementById('lEn');
+function setLang(l) {
+ root.classList.toggle('ru', l === 'ru'); root.lang = l;
+ ru.setAttribute('aria-pressed', l === 'ru'); en.setAttribute('aria-pressed', l === 'en');
+ try { localStorage.setItem('cn-lang', l); } catch (e) {}
+}
+ru.onclick = () => setLang('ru'); en.onclick = () => setLang('en');
+let l; try { l = localStorage.getItem('cn-lang'); } catch (e) {}
+setLang(l || (location.hash === '#en' ? 'en' : /^ru|^uk|^be|^kk/i.test(navigator.language || '') ? 'ru' : 'en'));
+}
+</script>
+</body>
+</html>

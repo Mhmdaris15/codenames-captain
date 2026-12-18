@@ -19,6 +19,17 @@ for line in families_file.read_text(encoding="utf-8").splitlines():
         FAMILY[relative] = relatives[0]
 
 
+# extra_families.txt — наш дополнительный список родственных и спорных слов
+# («бег побег», «боль болезнь больница»). Он только добавляет запреты: каждая строка
+# получает своё имя группы, а прежние группы из families.txt остаются как были.
+EXTRA: dict[str, set[str]] = {}
+extra_file = Path(__file__).with_name("data") / "extra_families.txt"
+if extra_file.exists():
+    for number, line in enumerate(extra_file.read_text(encoding="utf-8").splitlines()):
+        for relative in line.split():
+            EXTRA.setdefault(relative.replace("ё", "е"), set()).add(f"extra:{number}")
+
+
 def russian_words(text: str) -> list[str]:
     """Убрать знак ударения и выделить русские слова, включая части названий с дефисом."""
     text = unicodedata.normalize("NFC", text).replace("\u0301", "")
@@ -42,4 +53,7 @@ def word_forms(word: str) -> list[str]:
 def word_families(word: str) -> set[str]:
     """Найти все группы слова. Слова за пределами словаря родства сравниваются по форме."""
     forms = [form.replace("ё", "е") for form in word_forms(word)]
-    return {FAMILY.get(form, form) for form in forms}
+    families = {FAMILY.get(form, form) for form in forms}
+    for form in forms:
+        families |= EXTRA.get(form, set())
+    return families

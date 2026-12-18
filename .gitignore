@@ -15,3 +15,4 @@ Thumbs.db
 
 # Official Codenames rules (copyrighted). Read them at https://codenames.me/rules.pdf
 rules.pdf
+tools/.cache/

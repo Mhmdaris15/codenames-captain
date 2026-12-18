@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice with our Codenames bot</title>
+<meta name="claude:search" content="A Codenames practice game in Russian and English: you are the red team's guessers and a Python spymaster bot, ported to JavaScript, gives you the clues on boards from the game's 400 words. The blue team is played by the same bot. After each turn the page shows why the bot chose its clue, and a second part runs the Qwen2.5-1.5B language model in the browser to try its associations.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9d49c,#1b1811);--band:light-dark(#dcc283,#24201a);--paper:#fbf4df;--ink:light-dark(#1c1914,#f3ead2);
+ --soft:light-dark(#5a4f3c,#c9bc9c);--line:light-dark(#1c1914,#f3ead2);
+ --red:#c4122f;--blue:#1f4fc9;--neu:#d6c59c;--black:#1c1914;--card-ink:#1c1914;--red-t:#f2aebb;--blue-t:#9db5f0;--neu-t:#efe3c4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+:root.ru .en,:root:not(.ru) .ru{display:none}
+h1,h2,h3{font-family:Oswald,"Arial Narrow",sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4.4vw,44px)}h2{font-size:clamp(24px,3.4vw,36px)}
+a{color:inherit}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:18px 0 10px}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header p{margin:4px 0 0;color:var(--soft);max-width:62ch}
+header nav{display:flex;gap:16px;flex-wrap:wrap;font-weight:600}
+.lang{display:flex;border:2px solid var(--line);border-radius:999px;overflow:hidden}
+.lang button{border:0;background:none;padding:8px 16px;min-height:44px;font-weight:600}
+.lang button[aria-pressed=true]{background:var(--line);color:var(--bg)}
+.stage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start;padding:10px 0}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.card{position:relative;aspect-ratio:1.45;border-radius:8px;background:var(--paper);color:var(--card-ink);
+ display:grid;place-items:center;padding:6px 8px;border:2px solid #b9a679;
+ font:500 clamp(13px,1.7vw,19px)/1.2 Oswald,"Arial Narrow",sans-serif;text-align:center;overflow-wrap:anywhere;transition:background .3s,color .3s,transform .15s}
+button.card:not(:disabled):hover{transform:translateY(-2px);border-color:var(--card-ink)}
+button.card:disabled{cursor:default}
+.card.long{font-size:clamp(11px,1.3vw,16px);letter-spacing:-.01em}
+.peek .card[data-c=red]:not(.open){background:var(--red-t);border-color:var(--red)}
+.peek .card[data-c=blue]:not(.open){background:var(--blue-t);border-color:var(--blue)}
+.peek .card[data-c=neutral]:not(.open){background:var(--neu-t)}
+.peek .card[data-c=assassin]:not(.open){background:#4a443a;color:#f3ead2}
+.card.open{color:#fff;border-color:transparent;opacity:.78}
+.card.open[data-c=red]{background:var(--red)}.card.open[data-c=blue]{background:var(--blue)}
+.card.open[data-c=neutral]{background:var(--neu);color:#4d432f}.card.open[data-c=assassin]{background:var(--black);opacity:1}
+.card.target{outline:4px solid var(--ink);outline-offset:2px}
+.card.just{animation:pop .45s ease-out}
+@keyframes pop{0%{transform:scale(.9)}100%{transform:none}}
+.panel{background:var(--paper);color:var(--card-ink);border-radius:12px;padding:20px 22px;border:2px solid var(--card-ink)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
+.who{display:inline-flex;gap:8px;align-items:center}.who i{width:14px;height:14px;border-radius:50%}
+.score{display:flex;gap:14px}.score span{display:inline-flex;align-items:center;gap:6px}.score i{width:12px;height:12px;border-radius:3px}
+.clue{display:flex;align-items:baseline;gap:14px;margin:14px 0 4px;min-height:60px}
+.clue strong{font:700 clamp(32px,4.4vw,50px)/1 Oswald,sans-serif;text-transform:uppercase}
+.clue em{font:700 clamp(32px,4.4vw,50px)/1 Oswald,sans-serif;font-style:normal;color:var(--paper);background:var(--card-ink);border-radius:8px;padding:2px 14px}
+.msg{font-size:clamp(18px,2vw,22px);line-height:1.35;margin:12px 0 4px;min-height:2.8em}
+.hint{color:#5a4f3c;margin:0;font-size:15px;min-height:1.5em}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.controls button{min-height:44px;border-radius:8px;border:2px solid var(--card-ink);background:none;padding:0 14px;font-weight:600;color:var(--card-ink)}
+.controls .main{background:var(--card-ink);color:var(--paper)}
+.controls button:disabled{opacity:.4;cursor:default}
+.log{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:4px;font-size:14px;max-height:180px;overflow:auto}
+.log li{display:flex;gap:8px;align-items:baseline}.log b{font-family:Oswald,sans-serif;font-weight:600;text-transform:uppercase}
+.log i{width:10px;height:10px;border-radius:50%;flex:none;align-self:center}
+.why{background:var(--band);margin-top:30px;padding:30px 0 34px}
+.why .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;margin-top:14px}
+.why p{margin:0 0 10px}
+.rows{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:15px}
+.row .w{font:600 17px/1.2 Oswald,sans-serif}
+.row .bar{height:26px;border-radius:5px;background:color-mix(in srgb,var(--line) 12%,transparent);position:relative;overflow:hidden}
+.row .bar span{position:absolute;inset:0 auto 0 0;background:var(--red);border-radius:5px}
+.row .bar small{position:relative;padding:0 8px;line-height:26px;color:#fff;font-size:13px;white-space:nowrap}
+.row .m{font-size:14px;color:var(--soft);text-align:end}
+.row.pick .w::after{content:" ✓"}
+.qwen{padding:34px 0 40px}
+.qwen .box{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:14px;align-items:start}
+.qwen p{margin:0 0 10px;max-width:62ch}
+.qform{display:flex;gap:8px;flex-wrap:wrap}
+.qform input{flex:1 1 180px;min-height:44px;font-size:16px;border:2px solid var(--line);border-radius:8px;padding:0 12px;background:var(--paper);color:var(--card-ink)}
+.qform button,#qLoad{min-height:44px;border-radius:8px;border:2px solid var(--line);background:var(--line);color:var(--bg);padding:0 16px;font-weight:600}
+.qform button:disabled,#qLoad:disabled{opacity:.45;cursor:default}
+.prog{height:10px;border-radius:5px;background:color-mix(in srgb,var(--line) 15%,transparent);overflow:hidden;margin:10px 0 6px}
+.prog span{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+.qout{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.qout li{background:var(--paper);color:var(--card-ink);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;gap:10px}
+.qout b{font-family:Oswald,sans-serif;font-weight:600}
+.small{font-size:14px;color:var(--soft)}
+footer{border-top:2px solid var(--line);padding:18px 0 30px;font-size:14px;color:var(--soft)}
+@media(max-width:900px){.stage,.why .cols,.qwen .box{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.wrap{padding:0 12px}.board{gap:5px}.card{padding:4px;border-radius:6px}.panel{padding:16px}.row{grid-template-columns:6em minmax(0,1fr) 4.6em}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div>
+  <h1><span class="ru">Потренируйтесь с ботом</span><span class="en">Practice with the bot</span></h1>
+  <p><span class="ru">Вы — красная команда. Наш бот — ваш капитан: он даёт подсказку, вы открываете карточки. Синих ведёт тот же бот.</span><span class="en">You are the red team. Our bot is your captain: it gives the clue, you open the cards. The same bot plays blue.</span></p>
+ </div>
+ <nav><a href="./"><span class="ru">Все страницы</span><span class="en">All pages</span></a><a href="how-it-plays.html"><span class="ru">Повтор партий</span><span class="en">Replays</span></a></nav>
+ <div class="lang" role="group" aria-label="Language"><button id="lRu" type="button">Русский</button><button id="lEn" type="button">English</button></div>
+</div></header>
+
+<main>
+<section class="wrap stage" aria-label="Practice game">
+ <div class="board" id="board"><p class="small">…</p></div>
+ <div class="panel">
+  <div class="top"><span class="who" id="who"><i></i><span></span></span><span class="score" id="score"></span></div>
+  <div class="clue" id="clue"></div>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <p class="hint" id="hint"></p>
+  <div class="controls">
+   <button id="end" type="button"><span class="ru">Закончить ход</span><span class="en">End turn</span></button>
+   <button id="go" type="button" class="main" hidden><span class="ru">Ход синих</span><span class="en">Blue's turn</span></button>
+   <button id="peek" type="button" aria-pressed="false"><span class="ru">Глазами капитана</span><span class="en">Captain's view</span></button>
+   <button id="new" type="button" class="main"><span class="ru">Новая партия</span><span class="en">New game</span></button>
+  </div>
+  <ol class="log" id="log"></ol>
+ </div>
+</section>
+
+<section class="why" aria-label="Why this clue">
+ <div class="wrap">
+  <h2><span class="ru">Почему бот дал эту подсказку</span><span class="en">Why the bot gave this clue</span></h2>
+  <div class="cols"><div id="whyText"></div><div id="whyRows" class="rows"></div></div>
+ </div>
+</section>
+
+<section class="wrap qwen" aria-label="Try Qwen">
+ <h2><span class="ru">Попробуйте Qwen прямо в браузере</span><span class="en">Try Qwen right in your browser</span></h2>
+ <div class="box">
+  <div>
+   <p><span class="ru">Это та же модель Qwen2.5-1.5B, что разрешена на хакатоне. Она работает на вашем компьютере, без ключей и регистрации. Бот спрашивает её только тогда, когда его словарь не знает карточку.</span><span class="en">This is the same Qwen2.5-1.5B model the hackathon allows. It runs on your computer, with no keys or sign-up. The bot asks it only when its word list doesn't know a card.</span></p>
+   <p class="small"><span class="ru">Нужен Chrome или Edge с WebGPU. Первый запуск скачивает около 1 ГБ, потом модель берётся из кэша браузера.</span><span class="en">Needs Chrome or Edge with WebGPU. The first run downloads about 1 GB; after that the browser cache is used.</span></p>
+   <button id="qLoad" type="button"><span class="ru">Загрузить Qwen</span><span class="en">Load Qwen</span></button>
+   <div class="prog" aria-hidden="true"><span id="qBar"></span></div>
+   <p class="small" id="qStatus"></p>
+  </div>
+  <div>
+   <form class="qform" id="qForm">
+    <input id="qWord" autocomplete="off" aria-label="Card word" placeholder="гриб">
+    <button id="qAsk" type="submit" disabled><span class="ru">Спросить</span><span class="en">Ask</span></button>
+   </form>
+   <ul class="qout" id="qOut"></ul>
+   <p class="small"><span class="ru">Вопрос тот же, что задаёт бот. В настоящем боте ответ потом проходит проверку правил: словарь, однокоренные, только существительные.</span><span class="en">The question is the same one the bot asks. In the real bot the answer then goes through the rule checks: dictionary, same-root words, nouns only.</span></p>
+  </div>
+ </div>
+</section>
+</main>
+
+<footer><div class="wrap"><span class="ru">Бот на этой странице — копия student/strategy.py на JavaScript; на одинаковых полях она даёт те же подсказки (tools/check_web_bot.mjs). Поля составлены из 400 слов игры.</span><span class="en">The bot on this page is a JavaScript copy of student/strategy.py; on the same boards it gives the same clues (tools/check_web_bot.mjs). Boards use the game's 400 words.</span></div></footer>
+
+<script type="module">
+import {makeBot} from './js/bot.js';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const root = document.documentElement;
+let lang = 'ru', bot = null, game = null, peek = false;
+const T = (ru, en) => lang === 'ru' ? ru : en;
+const q = w => lang === 'ru' ? `«${esc(w)}»` : `"${esc(w)}"`;
+const COLOR = c => ({red: T('красная', 'red'), blue: T('синяя', 'blue'), neutral: T('нейтральная', 'neutral'), assassin: T('чёрная', 'the assassin')})[c];
+const sleep = ms => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
+
+function boardFor(team) {
+ const b = {ours: [], opponents: [], neutral: [], assassin: [], all: game.cards.map(c => c.word)};
+ for (const c of game.cards) if (!c.open) b[c.color === team ? 'ours' : c.color === 'neutral' ? 'neutral' : c.color === 'assassin' ? 'assassin' : 'opponents'].push(c.word);
+ return b;
+}
+const left = color => game.cards.filter(c => c.color === color && !c.open).length;
+
+function newGame() {
+ const words = [...bot.pack].sort(() => Math.random() - .5).slice(0, 25);
+ const colors = [...Array(9).fill('red'), ...Array(8).fill('blue'), ...Array(7).fill('neutral'), 'assassin'].sort(() => Math.random() - .5);
+ game = {cards: words.map((word, i) => ({word, color: colors[i], open: false})), turn: 'red', clue: null, guesses: 0, over: null, log: [], review: null, just: null};
+ redTurn();
+}
+
+function redTurn() {
+ const board = boardFor('red');
+ const clue = bot.getClue(board);
+ game.turn = 'red';
+ game.clue = {...clue, board, reasons: bot.reasons(board)};
+ game.guesses = clue.count + 1;
+ game.review = null;
+ game.log.unshift({team: 'red', text: `${clue.word} ${clue.count}`});
+ say(T(`Ваш капитан: ${q(clue.word)}, ${clue.count}. Откройте карточки, которые к этому подходят.`, `Your captain: ${q(clue.word)}, ${clue.count}. Open the cards that fit.`),
+  T(`Можно открыть до ${clue.count + 1} — по правилам на одну больше числа.`, `You may open up to ${clue.count + 1}: the rules allow one more than the number.`));
+ render();
+}
+
+function reveal(card, team) {
+ card.open = true; game.just = card.word;
+ if (card.color === 'assassin') game.over = team === 'red' ? 'blue' : 'red';
+ else if (!left('red')) game.over = 'red';
+ else if (!left('blue')) game.over = 'blue';
+}
+
+async function guess(word) {
+ if (game.turn !== 'red' || game.over) return;
+ const card = game.cards.find(c => c.word === word);
+ if (!card || card.open) return;
+ reveal(card, 'red');
+ game.guesses--;
+ if (game.over) { game.review = game.clue; return finish(); }
+ if (card.color === 'red') {
+  if (game.guesses > 0) { say(T(`${q(word)} — ${COLOR('red')}. Верно!`, `${q(word)} is red. Correct!`), T(`Можно ещё ${game.guesses} или закончить ход.`, `${game.guesses} more allowed, or end the turn.`)); render(); return; }
+  say(T(`${q(word)} — ${COLOR('red')}. Верно! Попытки закончились.`, `${q(word)} is red. Correct! No guesses left.`), '');
+ } else say(T(`${q(word)} — ${COLOR(card.color)}. Ход окончен.`, `${q(word)} is ${COLOR(card.color)}. The turn ends.`), '');
+ endRed();
+}
+
+function endRed() {
+ game.review = game.clue;
+ game.turn = 'review';
+ say(msgs[0], T('Ниже — почему бот дал эту подсказку. Нажмите «Ход синих», когда прочитаете.', 'Below is why the bot gave this clue. Press Blue\'s turn when you have read it.'));
+ render();
+}
+
+async function blueTurn() {
+ const board = boardFor('blue');
+ const clue = bot.getClue(board);
+ game.log.unshift({team: 'blue', text: `${clue.word} ${clue.count}`});
+ say(T(`Синие получили подсказку ${q(clue.word)}, ${clue.count}.`, `Blue got the clue ${q(clue.word)}, ${clue.count}.`), T('Их угадывающие смоделированы.', 'Their guessers are simulated.'));
+ render();
+ await sleep(1500);
+ const ranked = game.cards.filter(c => !c.open && bot.closest(clue.word, [c.word]) > 0)
+  .sort((a, b) => bot.closest(clue.word, [b.word]) - bot.closest(clue.word, [a.word]));
+ for (const card of ranked.slice(0, clue.count)) {
+  reveal(card, 'blue');
+  say(T(`Синие открыли ${q(card.word)} — ${COLOR(card.color)}.`, `Blue opened ${q(card.word)}: ${COLOR(card.color)}.`), '');
+  render();
+  await sleep(1100);
+  if (game.over) return finish();
+  if (card.color !== 'blue') break;
+ }
+ redTurn();
+}
+
+function finish() {
+ game.turn = 'over';
+ say(game.over === 'red' ? T('Победа! Красные открыли все свои карточки.', 'You win! Red opened all its cards.') : T('Победили синие. Нажмите «Новая партия».', 'Blue wins. Press New game.'), '');
+ render();
+}
+
+let msgs = ['', ''];
+function say(a, b) { msgs = [a, b]; }
+
+function render() {
+ if (!game) return;
+ const review = game.review, targets = new Set(review?.targets || []);
+ $('board').className = 'board' + (peek || game.over ? ' peek' : '');
+ $('board').innerHTML = game.cards.map(c => {
+  const cls = ['card', c.open && 'open', c.word === game.just && 'just', c.word.length > 8 && 'long', review && targets.has(c.word) && !c.open && 'target'].filter(Boolean).join(' ');
+  return `<button type="button" class="${cls}" data-c="${c.color}" data-w="${esc(c.word)}"${c.open || game.turn !== 'red' ? ' disabled' : ''}>${esc(c.word)}</button>`;
+ }).join('');
+ game.just = null;
+ const team = game.turn === 'blue' ? 'blue' : 'red';
+ if (game.turn === 'blue') game.review = null;
+ $('who').querySelector('i').style.background = game.over ? `var(--${game.over})` : `var(--${team})`;
+ $('who').querySelector('span').textContent = game.over ? T('Партия окончена', 'Game over') : team === 'red' ? T('Ваш ход (красные)', 'Your turn (red)') : T('Ход синих', 'Blue\'s turn');
+ $('score').innerHTML = `<span><i style="background:var(--red)"></i>${left('red')}</span><span><i style="background:var(--blue)"></i>${left('blue')}</span>`;
+ const c = game.log[0];
+ $('clue').innerHTML = c ? `<strong>${esc(c.text.split(' ')[0])}</strong><em>${c.text.split(' ')[1]}</em>` : '';
+ $('msg').innerHTML = msgs[0];
+ $('hint').innerHTML = msgs[1];
+ $('end').disabled = game.turn !== 'red';
+ $('go').hidden = game.turn !== 'review';
+ $('log').innerHTML = game.log.map(l => `<li><i style="background:var(--${l.team})"></i><b>${esc(l.text)}</b></li>`).join('');
+ renderWhy();
+}
+
+function renderWhy() {
+ const r = game.review;
+ if (!r) {
+  $('whyText').innerHTML = `<p>${T('Объяснение появится после вашего хода, чтобы не подсказывать заранее.', 'The explanation appears after your turn, so it doesn\'t give anything away.')}</p>`;
+  $('whyRows').innerHTML = '';
+  return;
+ }
+ const method = {group: T('слово для нескольких карточек', 'one word for several cards'), single: T('слово для одной карточки', 'a word for one card'), filler: T('безопасная заглушка: связей не нашлось', 'a safe filler: no links found')}[r.method];
+ $('whyText').innerHTML = `<p>${T('Подсказка', 'Clue')} ${q(r.word)} ${r.count}: ${method}.</p>` +
+  (r.targets.length ? `<p>${T('Бот целился в', 'The bot aimed at')} ${r.targets.map(q).join(', ')} — ${T('они обведены на поле.', 'they are outlined on the board.')}</p>` : '') +
+  `<p class="small">${T('Справа — лучшие кандидаты: полоса — сколько карточек, справа — запас над опасными карточками.', 'On the right are the best candidates: the bar is how many cards, the right column is the margin over danger cards.')}</p>`;
+ $('whyRows').innerHTML = r.reasons.map(x => `<div class="row${x.word === r.word ? ' pick' : ''}"><span class="w">${esc(x.word)}</span><span class="bar"><span style="width:${x.cards.length / 3 * 100}%"></span><small>${x.cards.map(esc).join(', ')}</small></span><span class="m">${T('запас', 'margin')} +${x.margin}</span></div>`).join('');
+}
+
+$('board').addEventListener('click', e => { const b = e.target.closest('button.card'); if (b) guess(b.dataset.w); });
+$('end').onclick = () => { if (game?.turn === 'red') { say(T('Вы закончили ход.', 'You ended the turn.'), ''); endRed(); } };
+$('go').onclick = () => { if (game?.turn === 'review') { game.turn = 'blue'; blueTurn(); } };
+$('peek').onclick = () => { peek = !peek; $('peek').setAttribute('aria-pressed', peek); render(); };
+$('new').onclick = () => bot && newGame();
+
+function setLang(l) {
+ lang = l; root.classList.toggle('ru', l === 'ru'); root.lang = l;
+ $('lRu').setAttribute('aria-pressed', l === 'ru'); $('lEn').setAttribute('aria-pressed', l === 'en');
+ try { localStorage.setItem('cn-lang', l); } catch (e) {}
+ if (game && game.turn === 'red' && !game.over && game.clue) {
+  const c = game.clue;
+  say(T(`Ваш капитан: ${q(c.word)}, ${c.count}. Откройте карточки, которые к этому подходят.`, `Your captain: ${q(c.word)}, ${c.count}. Open the cards that fit.`), msgs[1] && T(`Попыток осталось: ${game.guesses}.`, `Guesses left: ${game.guesses}.`));
+ }
+ render();
+}
+$('lRu').onclick = () => setLang('ru');
+$('lEn').onclick = () => setLang('en');
+
+// --- Qwen in the browser (WebLLM) ---
+let engine = null;
+const QUESTION = w => `Назови одно русское существительное, которое ассоциируется со словом «${w}». Ответь только одним словом.`;
+$('qLoad').onclick = async () => {
+ if (!navigator.gpu) { $('qStatus').textContent = T('В этом браузере нет WebGPU. Откройте страницу в свежем Chrome или Edge на компьютере.', 'This browser has no WebGPU. Open the page in a recent Chrome or Edge on a computer.'); return; }
+ $('qLoad').disabled = true;
+ $('qStatus').textContent = T('Загружаю библиотеку…', 'Loading the library…');
+ try {
+  const webllm = await import('https://esm.run/@mlc-ai/web-llm@0.2.89');
+  const ids = webllm.prebuiltAppConfig.model_list.map(m => m.model_id);
+  const id = ids.find(i => /^Qwen2\.5-1\.5B-Instruct-q4f16_1/.test(i)) || ids.find(i => /^Qwen2\.5-1\.5B-Instruct/.test(i));
+  if (!id) throw new Error('Qwen2.5-1.5B not in the WebLLM model list');
+  engine = await webllm.CreateMLCEngine(id, {initProgressCallback: p => {
+   $('qBar').style.width = Math.round((p.progress || 0) * 100) + '%';
+   $('qStatus').textContent = p.text;
+  }});
+  $('qBar').style.width = '100%';
+  $('qStatus').textContent = T(`Готово: ${id}. Введите слово карточки.`, `Ready: ${id}. Type a card word.`);
+  $('qAsk').disabled = false;
+ } catch (err) {
+  $('qLoad').disabled = false;
+  $('qStatus').textContent = T('Не удалось загрузить модель: ', 'Could not load the model: ') + err.message;
+ }
+};
+$('qForm').onsubmit = async e => {
+ e.preventDefault();
+ const word = $('qWord').value.trim().toLowerCase();
+ if (!engine || !word) return;
+ $('qAsk').disabled = true;
+ const t0 = performance.now();
+ try {
+  const r = await engine.chat.completions.create({messages: [{role: 'user', content: QUESTION(word)}], temperature: 0.7, max_tokens: 16});
+  const answer = r.choices[0].message.content.trim();
+  const li = document.createElement('li');
+  const known = (answer.toLowerCase().match(/[а-яё]+/g) || []).find(w => bot.isCandidate(w));
+  li.innerHTML = `<span>${esc(word)} → <b>${esc(answer)}</b></span><span class="small">${((performance.now() - t0) / 1000).toFixed(1)} ${T('с', 's')}${known ? ' · ' + T('есть в словаре бота', 'in the bot\'s word list') : ''}</span>`;
+  $('qOut').prepend(li);
+ } catch (err) {
+  $('qStatus').textContent = err.message;
+ }
+ $('qAsk').disabled = false;
+};
+
+let l;
+try { l = localStorage.getItem('cn-lang'); } catch (e) {}
+if (!l) l = location.hash === '#en' ? 'en' : /^ru|^uk|^be|^kk/i.test(navigator.language || '') ? 'ru' : 'en';
+setLang(l);
+try {
+ const res = await fetch('./data/bot.json');
+ if (!res.ok) throw new Error(res.status);
+ bot = makeBot(await res.json());
+ newGame();
+} catch (err) {
+ $('board').innerHTML = `<p>${T('Не удалось загрузить данные бота. Откройте страницу через GitHub Pages или локальный сервер (python -m http.server в папке docs).', 'Could not load the bot data. Open the page through GitHub Pages or a local server (python -m http.server in the docs folder).')}</p>`;
+}
+</script>
+</body>
+</html>

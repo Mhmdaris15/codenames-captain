@@ -8,13 +8,15 @@ Our team's bot for the ITMO Python course hackathon. On the last class, teams pl
 [Codenames](https://codenames.typeowl.ru) against each other. **The bot is the spymaster:** it
 looks at the board and gives a one-word clue with a number. **The team guesses** which cards the clue points to.
 
-New to the project? Open the **[field manual](docs/field-manual.html)** first. It's an
-interactive guide in English and Russian, with a practice board, the rules, a code map, a setup
-checklist and a short quiz for the team. Download the file and open it in any browser.
+**Try it in the browser, nothing to install: [https://mhmdaris15.github.io/codenames-captain/](https://mhmdaris15.github.io/codenames-captain/)**
 
-To **watch the bot play**, open [docs/how-it-plays.html](docs/how-it-plays.html): an animated replay of
-three games recorded with the real bot and real Qwen, showing each clue, each guess and what the bot
-was thinking. Re-record the games with `python tools/record_demo_game.py --page 9 3 6`.
+| Page | What it is |
+|---|---|
+| [Practice](docs/practice.html) | You guess, the bot is your captain, on boards from the game's 400 words. After each turn it shows why it chose the clue. Also runs Qwen2.5-1.5B in the browser (WebLLM, Chrome or Edge with WebGPU) |
+| [Replays](docs/how-it-plays.html) | An animated replay of three games recorded with the real bot and real Qwen |
+| [Field manual](docs/field-manual.html) | The hackathon rules, a practice board, a code map, a setup checklist and a quiz |
+
+The practice page runs a JavaScript copy of `student/strategy.py` (`docs/js/bot.js`) that gives the same clue as the Python bot on the same board.
 
 ## Contents
 
@@ -125,14 +127,14 @@ codenames-captain/
 │   ├── clue_rules.py          rule checks: allowed_words, validate_clue
 │   ├── russian.py             word forms and same-root families
 │   ├── board.py               the board format get_clue receives
-│   └── data/                  families.txt and its source
+│   └── data/                  families.txt, extra_families.txt and their sources
 ├── support/                   starter plumbing: leave as it is
 │   ├── browser.py             opens Chromium and adds the button
 │   ├── button.js              reads card colours from the page
 │   └── llm.py                 ask(): talks to Qwen through Ollama
 ├── tests/                     offline checks, also run by GitHub Actions
-├── tools/record_demo_game.py  records demo games for the replay page
-└── docs/                      field-manual.html (guide) and how-it-plays.html (replay), EN/RU
+├── tools/                     helper scripts, see below
+└── docs/                      the GitHub Pages site: index, practice, replays, field manual
 ```
 
 ## Testing
@@ -144,19 +146,30 @@ python tests/check_strategy.py       # clues are legal, safe and fast on sample 
 python tests/check_qwen_fallback.py  # the Qwen step, tested with a fake model
 ```
 
-[GitHub Actions](.github/workflows/tests.yml) runs them on every push and pull request, on
+Helper scripts in `tools/` (they download the game's word pack once and cache it):
+
+```bash
+python tools/vocab_report.py --missing        # how well the topic file covers the game's 400 words
+python tools/export_web_data.py               # rebuild docs/data/bot.json after editing the topic file
+python tools/python_clues.py 150 > tools/.cache/python_clues.json
+node tools/check_web_bot.mjs                  # the browser bot must give the same clues as Python
+python tools/record_demo_game.py --page 9 3 6 # re-record the replays
+```
+
+[GitHub Actions](.github/workflows/tests.yml) runs the two checks on every push and pull request, on
 Windows and Linux with Python 3.12 and 3.13. If the badge at the top is red, don't take that
 version to the game.
 
 ## Known limitations
 
-These numbers come from tests on a sample list of 133 common nouns, not the game's real word list.
+Measured with `tools/vocab_report.py` on the game's real 400 words, with simulated guessers.
 
-- **The vocabulary is small.** About 17% of common words aren't in the topic file. In simulated
-  games, the bot ran out of meaningful clues after about 7.6 of 9 cards. Adding topic lines to
-  `слова_для_подсказок.txt` is the most useful improvement.
-- **Mostly 1–2 card clues.** 2-card clues need a topic line that contains both cards. On full
-  boards the bot averaged 1.6 cards per clue on the first turn, and 1.1 cards per turn over a whole game.
+- **Every game word is in the topic file**, and after our expansion to 403 lines, 395 of 400 appear on two
+  or more lines (before: 133). In 40 simulated games the bot found all 9 cards every time.
+- **Still mostly 1-card clues later in a game.** It averages 1.14 cards per turn (1.03 before the
+  expansion). More lines that put two game words under one clear clue word is the way to raise it.
+- **Real people don't think like the word list.** The simulated guessers follow the bot's own links,
+  so treat these numbers as an upper bound.
 - **Filler clues aren't real hints.** If a clue doesn't seem to fit any card, end the turn.
 - Without Ollama, cards outside the vocabulary only get filler clues.
 
