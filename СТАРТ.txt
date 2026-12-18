@@ -1,0 +1,22 @@
+Откройте в VS Code папку Captain, где находится agent.py.
+Выберите Terminal → New Terminal.
+
+Если старая папка Codenames_agent с установленной .venv лежит рядом с Captain, выполните по очереди
+
+../Codenames_agent/.venv/bin/python tests/test_captain.py
+../Codenames_agent/.venv/bin/python agent.py
+
+Если старой папки нет, установите зависимости один раз при наличии интернета
+
+python3 -m venv .venv
+source .venv/bin/activate
+python3 setup_bot.py
+python3 tests/test_captain.py
+python3 agent.py
+
+В следующий раз из этой же папки с собственной .venv запускайте
+.venv/bin/python agent.py
+
+Модель qwen2.5:1.5b работает через Ollama. Откройте её заранее.
+Устанавливать заново уже скачанную модель не нужно.
+Подробная инструкция и объяснение алгоритма находятся в README.ru.md.
