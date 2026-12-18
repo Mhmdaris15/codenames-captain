@@ -38,3 +38,6 @@ jobs:
 
       - name: Qwen fallback checks
         run: python tests/check_qwen_fallback.py
+
+      - name: Qwen guesser checks
+        run: python tests/check_guesser.py

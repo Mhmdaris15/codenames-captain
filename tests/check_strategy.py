@@ -51,7 +51,8 @@ def clue_for(board: dict) -> tuple[str, str, float]:
         clue = strategy.get_clue(board)
     seconds = time.perf_counter() - start
     validate_clue(clue, board)  # raises if the clue breaks a rule
-    method = out.getvalue().split("]", 1)[1].split(":", 1)[0].strip()
+    line = [l for l in out.getvalue().splitlines() if l.startswith("[strategy]")][-1]
+    method = line.split("]", 1)[1].split(":", 1)[0].strip()
     return clue, method, seconds
 
 

@@ -48,16 +48,27 @@ the bot may still work. Run `python agent.py` and check.
 
 ### Optional: Qwen
 
-The bot only needs the language model for cards its word list doesn't know. To turn this on:
+Qwen does two jobs: it **plays the guesser** to check our best clues, and it suggests a word for
+cards the word list doesn't know. The model is `qwen3.5:4b` (allowed since 19.12; set in
+[`support/llm.py`](support/llm.py), the only place to change it). To turn this on:
 
-1. Install [Ollama](https://ollama.com/download) and keep it open.
-2. Download the model once, before game day (about 1 GB):
-   ```bash
-   ollama pull qwen2.5:1.5b
+1. Install [Ollama](https://ollama.com/download).
+2. On a laptop with Intel graphics, let Ollama use them. It makes each answer about 1.4 s instead of
+   7–20 s. Run this once in PowerShell, then quit Ollama from the tray and open it again:
+   ```powershell
+   setx OLLAMA_IGPU_ENABLE 1
    ```
-3. Check it: `python -c "from support.llm import ask; print(ask('Привет'))"`
+3. Download the model once, before game day (about 3.3 GB):
+   ```bash
+   ollama pull qwen3.5:4b
+   ```
+   If that fails with `redirect target not allowed ... non-public` (some VPNs cause this),
+   run `python tools/fetch_model.py qwen3.5:4b` instead.
+4. Load it into memory before the game. The first answer takes 30–60 s; after that the model stays
+   loaded for an hour: `python -c "from support.llm import ask; print(ask('Привет'))"`
 
-If Ollama isn't running, the bot skips this step and still gives a clue.
+If Ollama isn't running or the model isn't downloaded, the bot skips both Qwen steps and still gives
+a clue from the word list. To go back to the old model, set `MODEL = "qwen2.5:1.5b"` in `support/llm.py`.
 
 ## Game day
 
@@ -67,8 +78,8 @@ If Ollama isn't running, the bot skips this step and still gives a clue.
 4. The team discusses and opens cards. Stop when unsure: a neutral card ends the turn, an
    opponent card helps them, and the assassin (black card) loses the game.
 
-Before the game: charge the laptop, open Ollama if you use it, and get one test clue in a practice
-room. Keep a second laptop with the project ready as a backup.
+Before the game: charge the laptop, open Ollama and load the model (step 4 above), and get one test
+clue in a practice room. Keep a second laptop with the project ready as a backup.
 
 ## Hackathon rules
 
@@ -76,8 +87,8 @@ From the course instructor's announcement. Breaking any of them means a technica
 
 | Rule | What it means for the code |
 |---|---|
-| Only one LLM at clue time: `qwen2.5:1.5b` | No ChatGPT, Claude or other models during the game. Word lists and dictionaries are fine |
-| At most 10 model calls and 1 minute per clue | The bot uses at most 3 calls and stops after 40 seconds |
+| Only one LLM at clue time: Qwen, 1.5B, or since 19.12 also 4B or 9B | We use `qwen3.5:4b`. No ChatGPT, Claude or other models during the game. Word lists and dictionaries are fine |
+| At most 10 model calls and 1 minute per clue | The bot uses at most 6 calls (3 checks + 3 suggestions) and stops asking after 40 seconds |
 | The clue is one Russian word and a number | `validate_clue()` rejects anything else |
 | No board words, their forms or same-root words; no abbreviations or hyphenated words | Checked with pymorphy3 and `student/data/families.txt` |
 | No other LLMs or manual edits during the game; the algorithm is fixed in advance | The captain sends what the bot gives |
@@ -93,7 +104,7 @@ methods in order and uses the first one that works:
 
 | # | Method | What it does |
 |---|---|---|
-| 1 | `group_clue` | Finds a word for up to 3 of our cards at once. A card only counts if the word is linked to it **more strongly than to any opponent, neutral or assassin card**. Prefers more cards, then a bigger safety margin |
+| 1 | `group_clue` + `checked_clue` | Finds a word for up to 3 of our cards at once. A card only counts if the word is linked to it **more strongly than to any opponent, neutral or assassin card**. Prefers more cards, then a bigger safety margin. If Ollama is running, Qwen then **plays the guesser** on the 3 best words: it sees the clue and the closed cards without colours and names the cards it would open. We keep the word that leads it to the most of our cards before a wrong one; a word that leads it to the assassin loses. Ties keep the word list's order |
 | 2 | `single_clue` | The starter logic: the best word for one card. Never picks a word linked to the assassin |
 | 3 | `qwen_clue` | If our cards aren't in the word list and Ollama is running, asks Qwen for an association. The answer must pass the rules plus two extra checks: it must be a noun (used in its base form), and it must not start with the same 4 letters as any board word |
 | 4 | `filler_clue` | A legal word linked to no dangerous card. It only exists so the bot never fails to give a clue |
@@ -139,11 +150,12 @@ codenames-captain/
 
 ## Testing
 
-Both checks run offline, with no browser or Ollama needed:
+These checks run offline, with no browser or Ollama needed:
 
 ```bash
 python tests/check_strategy.py       # clues are legal, safe and fast on sample boards
-python tests/check_qwen_fallback.py  # the Qwen step, tested with a fake model
+python tests/check_qwen_fallback.py  # the Qwen suggestion step, tested with a fake model
+python tests/check_guesser.py        # the Qwen guesser check, tested with a fake model
 ```
 
 Helper scripts in `tools/` (they download the game's word pack once and cache it):
@@ -154,9 +166,11 @@ python tools/export_web_data.py               # rebuild docs/data/bot.json after
 python tools/python_clues.py 150 > tools/.cache/python_clues.json
 node tools/check_web_bot.mjs                  # the browser bot must give the same clues as Python
 python tools/record_demo_game.py --page 9 3 6 # re-record the replays
+python tools/compare_guesser.py 12 qwen2.5:1.5b qwen3.5:4b  # speed and accuracy of Qwen as the guesser
+python tools/fetch_model.py qwen3.5:4b        # download a model when `ollama pull` fails behind a VPN
 ```
 
-[GitHub Actions](.github/workflows/tests.yml) runs the two checks on every push and pull request, on
+[GitHub Actions](.github/workflows/tests.yml) runs these checks on every push and pull request, on
 Windows and Linux with Python 3.12 and 3.13. If the badge at the top is red, don't take that
 version to the game.
 
@@ -172,6 +186,9 @@ Measured with `tools/vocab_report.py` on the game's real 400 words, with simulat
   so treat these numbers as an upper bound.
 - **Filler clues aren't real hints.** If a clue doesn't seem to fit any card, end the turn.
 - Without Ollama, cards outside the vocabulary only get filler clues.
+- **The guesser check is unproven.** On 12 boards `qwen3.5:4b` fully understood the word list's first
+  clue 4 times (1.5B: once) and switched to another clue 4 times. The switches read sensibly, but only
+  real games can show whether people agree with Qwen more than with the word list.
 
 ## Credits
 

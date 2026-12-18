@@ -9,10 +9,17 @@ import json
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-MODEL = "qwen2.5:1.5b"
+# С 19.12 разрешены и модели 4B/9B (Qwen3.5). 4B на этом ноутбуке отвечает за 1–2 секунды
+# с OLLAMA_IGPU_ENABLE=1; 9B не проверяли. Чтобы вернуться к старой: "qwen2.5:1.5b".
+MODEL = "qwen3.5:4b"
+# Модели Qwen3.5 сначала «думают вслух», и это съедает минуту на ход. think=False отключает
+# это (старая qwen2.5 параметр просто игнорирует). num_predict ограничивает длину ответа:
+# нам нужны одно слово или несколько номеров карточек. keep_alive держит модель в памяти
+# час: первая загрузка занимает ~30 секунд, и её не нужно повторять каждый ход.
+ANSWER_OPTIONS = {"think": False, "keep_alive": "1h", "options": {"num_predict": 40, "temperature": 0}}
 
 
-def _request(endpoint: str, **payload: str) -> dict[str, object]:
+def _request(endpoint: str, **payload: object) -> dict[str, object]:
     """Отправить запрос приложению Ollama на этом компьютере и прочитать ответ целиком."""
     request = Request(
         f"http://127.0.0.1:11434/api/{endpoint}",
@@ -43,11 +50,11 @@ def ask(question: str) -> str:
     Последующие вопросы обрабатываются локально с уже скачанной моделью.
     """
     try:
-        result = _request("generate", prompt=question)
+        result = _request("generate", prompt=question, **ANSWER_OPTIONS)
     except FileNotFoundError:
         print("Скачиваю модель. Это нужно только в первый раз.", flush=True)
         _request("pull")
-        result = _request("generate", prompt=question)
+        result = _request("generate", prompt=question, **ANSWER_OPTIONS)
     text = result.get("response")
     if not isinstance(text, str):
         raise RuntimeError("В ответе Ollama нет текста.")
