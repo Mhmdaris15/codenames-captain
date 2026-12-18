@@ -1,6 +1,6 @@
 """Record a full simulated game for the animated demo page (docs/how-it-plays.html).
 
-Both captains are our real bot (student/strategy.py). The guessers are simulated:
+Both captains use the original demo strategy (tools/replay_strategy.py). The guessers are simulated:
 they open the closed cards most strongly linked to the clue in the bot's word list,
 up to the number given, and stop at the first card that is not theirs.
 For a Qwen clue the word list knows nothing, so we assume the team finds the card
@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from student import strategy  # noqa: E402
+from tools import replay_strategy as strategy  # noqa: E402
 from student.clue_rules import allowed_words  # noqa: E402
 from student.vectors import MODEL, closest_match  # noqa: E402
 
