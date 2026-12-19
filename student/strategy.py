@@ -6,7 +6,7 @@
                  только если слово связано с ней сильнее, чем с любой опасной.
                  Если Ollama запущена, checked_clue даёт Qwen сыграть угадывающего:
                  она видит подсказку и закрытые карточки без цветов и выбирает.
-                 Из CHECK_CANDIDATES лучших слов берём то, которое она поняла лучше.
+                 Проверяем до трёх подсказок одинакового размера по их точным целям.
 2. single_clue — стартовая логика: лучшее слово для одной своей карточки.
 3. qwen_clue   — если словарь не знает наших карточек, спрашиваем Qwen.
                  Только когда Ollama уже запущена, не больше MAX_QWEN_CALLS
@@ -44,15 +44,21 @@ def get_clue(board: Board) -> str:
     """Вернуть подсказку вида «слово число», перебирая способы по порядку."""
     start = time.monotonic()
     candidates = allowed_words(list(MODEL), board)
+    ranked = ranked_groups(candidates, board)
+    group = checked_clue(ranked, board, start)
+    # Если Qwen указала на чёрную для каждого варианта, исключаем
+    # эти слова и из резервных способов подбора.
+    banned = {clue.split()[0] for clue, _ in ranked} if group is None else set()
+    candidates = [word for word in candidates if word not in banned]
     methods = (
-        ("group", lambda: checked_clue(ranked_groups(candidates, board), board, start)),
+        ("group", lambda: group),
         ("single", lambda: single_clue(candidates, board)),
         ("qwen", lambda: qwen_clue(board, start)),
         ("filler", lambda: filler_clue(candidates, board)),
     )
     for name, method in methods:
         clue = method()
-        if clue:
+        if clue and clue.split()[0] not in banned:
             print(f"[strategy] {name}: {clue}", flush=True)
             return clue
     raise ValueError("Не удалось подобрать подсказку.")
@@ -91,28 +97,34 @@ def ranked_groups(candidates: list[str], board: Board) -> list[tuple[str, list[s
 
 
 def checked_clue(ranked: list[tuple[str, list[str]]], board: Board, start: float) -> str | None:
-    """Дать Qwen угадать по нескольким лучшим подсказкам и взять самую понятную.
-
-    Без Ollama, без времени или если Qwen не ответила — берём первую по словарю.
-    """
+    """Сохраняем размер группы. Меняем лидера при полном угадывании или угрозе чёрной."""
     if not ranked:
         return None
+    size = len(ranked[0][1])
     if not ollama_ready():
         return ranked[0][0]
-    best_clue, best_score = ranked[0][0], None
-    for clue, _ in ranked[:CHECK_CANDIDATES]:
+
+    rejected = set()
+    for clue, targets in ranked[:CHECK_CANDIDATES]:
+        # ranked_groups уже отсортировала группы по убыванию размера.
+        if len(targets) != size:
+            break
         left = TIME_BUDGET - (time.monotonic() - start)
         if left < 5:
             break
         picks = qwen_guesses(clue, board, left)
         if picks is None:
-            continue
-        score = guess_score(picks, board)
-        print(f"[check] {clue}: Qwen chose {', '.join(picks) or '-'} -> {score}", flush=True)
-        # Строго больше: при равенстве остаётся подсказка, которая выше по словарю.
-        if best_score is None or score > best_score:
-            best_clue, best_score = clue, score
-    return best_clue
+            break
+        score = guess_score(picks, board, targets)
+        print(f"[check] {clue}: {score}/{size}", flush=True)
+        if score == -10:
+            rejected.add(clue)
+        elif score == size:
+            return clue
+
+    # Если точного попадания нет, доверяем словарю. Меньшая группа
+    # возможна, только если все более крупные ведут Qwen к чёрной.
+    return next((clue for clue, _ in ranked if clue not in rejected), None)
 
 
 def qwen_guesses(clue: str, board: Board, seconds: float) -> list[str] | None:
@@ -136,15 +148,16 @@ def qwen_guesses(clue: str, board: Board, seconds: float) -> list[str] | None:
     # Обычно модель отвечает номерами, но маленькая иногда пишет сами слова — берём и то,
     # и другое в том порядке, в каком оно стоит в ответе.
     found = []
-    for match in re.finditer(r"\d+", answer):
+    for match in re.finditer(r"(?<!\w)[0-9]{1,2}(?!\w)", answer):
         index = int(match.group()) - 1
         if 0 <= index < len(closed):
             found.append((match.start(), closed[index]))
     lowered = answer.lower().replace("ё", "е")
     for card in closed:
-        position = lowered.find(card.lower().replace("ё", "е"))
-        if position >= 0:
-            found.append((position, card))
+        name = re.escape(card.lower().replace("ё", "е"))
+        match = re.search(r"(?<![\w-])" + name + r"(?![\w-])", lowered)
+        if match:
+            found.append((match.start(), card))
     picks = []
     for _, card in sorted(found):
         if card not in picks:
@@ -152,18 +165,18 @@ def qwen_guesses(clue: str, board: Board, seconds: float) -> list[str] | None:
     return picks[:int(number)]
 
 
-def guess_score(picks: list[str], board: Board) -> int:
-    """Сколько своих карточек откроет команда, если угадывает как Qwen.
-
-    Угадывающие останавливаются на первой чужой карточке, а чёрная — сразу проигрыш.
-    """
+def guess_score(picks: list[str], board: Board, targets: list[str] | None = None) -> int:
+    """В игре считаем только задуманные цели, в старом отчёте — все свои."""
+    remaining = set(board["ours"] if targets is None else targets)
     score = 0
     for card in picks:
         if card in board["assassin"]:
             return -10
         if card not in board["ours"]:
             break
-        score += 1
+        if card in remaining:
+            remaining.remove(card)
+            score += 1
     return score
 
 
