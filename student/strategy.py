@@ -7,12 +7,11 @@
                  Если Ollama запущена, checked_clue даёт Qwen сыграть угадывающего:
                  она видит подсказку и закрытые карточки без цветов и выбирает.
                  Сравниваем точные попадания. При нуле у всех проверяем одиночную.
-2. single_clue — стартовая логика: лучшее слово для одной своей карточки.
+2. single_clue — только если связь со своей карточкой сильнее риска.
 3. qwen_clue   — если словарь не знает наших карточек, спрашиваем Qwen.
                  Только когда Ollama уже запущена, не больше MAX_QWEN_CALLS
                  запросов и не дольше TIME_BUDGET секунд.
-4. filler_clue — допустимое слово, которое не связано ни с одной опасной
-                 карточкой. Так бот никогда не остаётся без подсказки.
+4. filler_clue — последнее допустимое слово с наименьшим известным риском.
 
 The strategy tries four methods in order and uses the first that works:
 group clue (2–3 cards, checked by Qwen as a guesser if Ollama is running) → single clue
@@ -69,7 +68,7 @@ def get_clue(board: Board) -> str:
     candidates = allowed_words(list(MODEL), board)
     ranked = ranked_groups(candidates, board)
     group = checked_clue(ranked, board, start)
-    # Если Qwen указала на чёрную для каждого варианта, исключаем
+    # Если Qwen забраковала все варианты, исключаем
     # эти слова и из резервных способов подбора.
     banned = {clue.split()[0] for clue, _ in ranked} if group is None else set()
     candidates = [word for word in candidates if word not in banned]
@@ -87,11 +86,49 @@ def get_clue(board: Board) -> str:
     raise ValueError("Не удалось подобрать подсказку.")
 
 
+def build_neighbors() -> dict[str, set[str]]:
+    """Соседи — слова из тех же тем. Объединяем варианты е/ё и убираем само слово."""
+    neighbors = {}
+    for word, counts in MODEL.items():
+        key = word.replace("ё", "е")
+        neighbors.setdefault(key, set()).update(counts)
+        neighbors[key].discard(key)
+    return neighbors
+
+
+NEIGHBORS = build_neighbors()
+
+
+def indirect_risk(word: str, cards: list[str]) -> float:
+    """Смотрим на общих соседей с каждой отдельной карточкой без прямой связи."""
+    key = word.lower().replace("ё", "е")
+    near = NEIGHBORS.get(key)
+    if not near:
+        return 0.0
+    risk = 0.0
+    for card in cards:
+        for token in card.lower().replace("ё", "е").split():
+            if token in near:
+                continue  # Прямые связи уже считает closest_match.
+            shared = near.intersection(NEIGHBORS.get(token, ()))
+            # Два разных посредника приравниваем к одной прямой связи.
+            # Один посредник снижает рейтинг, но не перевешивает прямую связь.
+            if len(shared) >= 2:
+                return 1.0
+            if shared:
+                risk = 0.25
+    return risk
+
+
 def danger(word: str, board: Board) -> float:
-    """Насколько слово связано с чужими, нейтральными и чёрной карточками."""
-    other = closest_match(word, board["opponents"] + board["neutral"])
-    black = closest_match(word, board["assassin"])
-    return max(other, ASSASSIN_WEIGHT * black)
+    """Риск по прямым и косвенным связям. Сильная связь с чёрной исключает слово."""
+    assassin = board["assassin"]
+    black = max(closest_match(word, assassin), indirect_risk(word, assassin))
+    if black >= 1:
+        return float("inf")
+    others = board["opponents"] + board["neutral"]
+    return max(closest_match(word, others), indirect_risk(word, others),
+               ASSASSIN_WEIGHT * black)
 
 
 def group_clue(candidates: list[str], board: Board) -> str | None:
@@ -104,6 +141,8 @@ def ranked_groups(candidates: list[str], board: Board) -> list[tuple[str, list[s
     """Все подходящие слова от лучшего к худшему: [(«слово число», карточки), ...]."""
     found = []
     for word in candidates:
+        if not closest_match(word, board["ours"]):
+            continue
         risk = danger(word, board)
         links = {card: closest_match(word, [card]) for card in board["ours"]}
         # Карточка засчитывается, только если связь с ней сильнее любой опасной.
@@ -150,6 +189,14 @@ def checked_clue(ranked: list[tuple[str, list[str]]], board: Board, start: float
         picks = qwen_guesses(clue, board, left)
         if picks is None:
             break
+        # Даже слабая связь важна, если угадывающая модель сама выбрала
+        # именно эту чужую или нейтральную карточку.
+        wrong = [c for c in picks if c in board["opponents"] or c in board["neutral"]]
+        word = clue.split()[0]
+        if wrong and (closest_match(word, wrong) or indirect_risk(word, wrong)):
+            rejected.add(clue)
+            print(f"[check] {clue}: риск ошибки", flush=True)
+            continue
         score = guess_score(picks, board, targets)
         print(f"[check] {clue}: {score}/{size}", flush=True)
         if score < 0:
@@ -229,10 +276,11 @@ def single_clue(candidates: list[str], board: Board) -> str | None:
     best_word, best_score = None, None
     for word in candidates:
         own = closest_match(word, board["ours"])
-        black = closest_match(word, board["assassin"])
-        if own == 0 or ASSASSIN_WEIGHT * black >= own:
+        if not own:
             continue
         score = own - danger(word, board)
+        if score <= 0:
+            continue
         if best_score is None or (score, word) > (best_score, best_word):
             best_word, best_score = word, score
     return f"{best_word} 1" if best_word else None
@@ -322,5 +370,6 @@ def filler_clue(candidates: list[str], board: Board) -> str | None:
     """Последний шанс: допустимое слово с наименьшей связью с опасными карточками."""
     if not candidates:
         return None
-    word = min(candidates, key=lambda word: (danger(word, board), word))
-    return f"{word} 1"
+    risk, _, word = min((danger(w, board), -closest_match(w, board["ours"]), w)
+                        for w in candidates)
+    return f"{word} 1" if risk < 1 else None
