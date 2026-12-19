@@ -65,7 +65,8 @@ cards the word list doesn't know. The model is `qwen3.5:4b` (allowed since 19.12
    If that fails with `redirect target not allowed ... non-public` (some VPNs cause this),
    run `python tools/fetch_model.py qwen3.5:4b` instead.
 4. Load it into memory before the game. The first answer takes 30–60 s; after that the model stays
-   loaded for an hour: `python -c "from support.llm import ask; print(ask('Привет'))"`
+   loaded for an hour: `python check_ollama.py` (Kate's check: it asks a test question and says
+   whether the model answered correctly and how fast).
 
 If Ollama isn't running or the model isn't downloaded, the bot skips both Qwen steps and still gives
 a clue from the word list. To go back to the old model, set `MODEL = "qwen2.5:1.5b"` in `support/llm.py`.

@@ -31,7 +31,7 @@ jobs:
         run: python -m pip install pymorphy3==2.0.6
 
       - name: Compile every Python file
-        run: python -m compileall -q agent.py setup_bot.py student support tests
+        run: python -m compileall -q agent.py setup_bot.py check_ollama.py student support tests tools
 
       - name: Strategy checks
         run: python tests/check_strategy.py
