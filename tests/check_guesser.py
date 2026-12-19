@@ -84,14 +84,47 @@ def main() -> None:
     with patch.object(strategy, "ollama_ready", return_value=True), patch.object(
             strategy, "qwen_guesses", return_value=["колонна", "Европа"]) as guess:
         assert strategy.checked_clue(mixed, board, time.monotonic()) == "крыло 2"
-        assert guess.call_count == 1
+        assert guess.call_count == 2
         guess.return_value = ["нож"]
+        assert strategy.checked_clue(mixed, board, time.monotonic()) == "штурвал 1"
+        guess.side_effect = [["колонна"], ["сатурн"]]
         assert strategy.checked_clue(mixed, board, time.monotonic()) == "юпитер 1"
+        guess.side_effect = None
         guess.return_value = ["кошка", "ракета"]
-        assert strategy.checked_clue(RANKED, BOARD, time.monotonic()) == "орбита 2"
+        assert strategy.checked_clue(RANKED, BOARD, time.monotonic()) == "космос 2"
     assert strategy.guess_score(["Нью-Йорк"], board, ["корабль"]) == 0
     assert strategy.guess_score(["самолёт", "нож"], board, mixed[0][1]) == -10
     print("ok   group size, intended targets and assassin fallback")
+    # Equal counts and risk: prefer the pair from narrower topics, even offline.
+    compact = dict(ours=["карта", "москва", "снеговик", "перчатка"],
+                   opponents=["блин"], neutral=["акт"], assassin=["больница"])
+    ordered = strategy.ranked_groups(["тайга", "зима"], compact)
+    assert ordered[0][0] == "зима 2" and len(ordered) == 2
+    with patch.object(strategy, "ollama_ready", return_value=False):
+        assert strategy.checked_clue(ordered, compact, time.monotonic()) == "зима 2"
+
+    # Synthetic board reproducing the observed partial scores.
+    winter = dict(ours=["сибирь", "урал", "снег", "лёд"], opponents=["город"],
+                  neutral=["окно"], assassin=["нож"])
+    clues = [("тайга 2", ["сибирь", "урал"]), ("зима 2", ["снег", "лёд"]),
+             ("сугроб 1", ["снег"])]
+    trio = [("мороз 3", ["сибирь", "снег", "лёд"])]
+    for options, answers, expected in [
+        (clues, [["город", "окно"], ["снег", "окно"]], "зима 2"),
+        (clues, [["сибирь", "окно"], ["снег", "город"]], "тайга 2"),
+        (clues, [["сибирь", "окно"], None], "тайга 2"),
+        (clues, [["город"], ["окно"], ["снег"]], "сугроб 1"),
+        (clues, [["город", "нож"], ["окно"], ["урал"]], "зима 2"),
+        (clues, [["нож"], ["нож"], ["нож"]], None),
+        (trio + clues, [["снег", "лёд", "окно"], ["город"], ["снег", "лёд"]], "зима 2"),
+        (trio + clues, [["окно"], ["город"], ["город"], ["снег"]], "сугроб 1"),
+    ]:
+        with patch.object(strategy, "ollama_ready", return_value=True), patch.object(
+                strategy, "qwen_guesses", side_effect=answers) as guess:
+            actual = strategy.checked_clue(options, winter, time.monotonic())
+            assert actual == expected, (actual, expected)
+            assert guess.call_count == len(answers) <= strategy.CHECK_CANDIDATES + 1
+    print("ok   partial matches, ties, vetoes and verified single fallback")
     failures = 0
     for name, fake, ready, budget, expected in CASES:
         support.llm.ask = fake
