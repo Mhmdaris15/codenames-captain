@@ -75,6 +75,23 @@ CASES = [
 
 
 def main() -> None:
+    from unittest.mock import patch
+
+    mixed = [("крыло 2", ["самолёт", "птица"]), ("юпитер 1", ["сатурн"]),
+             ("штурвал 1", ["корабль"])]
+    board = dict(ours=["самолёт", "птица", "сатурн", "корабль", "Нью-Йорк"],
+                 opponents=["колонна", "амфибия"], neutral=["Европа"], assassin=["нож"])
+    with patch.object(strategy, "ollama_ready", return_value=True), patch.object(
+            strategy, "qwen_guesses", return_value=["колонна", "Европа"]) as guess:
+        assert strategy.checked_clue(mixed, board, time.monotonic()) == "крыло 2"
+        assert guess.call_count == 1
+        guess.return_value = ["нож"]
+        assert strategy.checked_clue(mixed, board, time.monotonic()) == "юпитер 1"
+        guess.return_value = ["кошка", "ракета"]
+        assert strategy.checked_clue(RANKED, BOARD, time.monotonic()) == "орбита 2"
+    assert strategy.guess_score(["Нью-Йорк"], board, ["корабль"]) == 0
+    assert strategy.guess_score(["самолёт", "нож"], board, mixed[0][1]) == -10
+    print("ok   group size, intended targets and assassin fallback")
     failures = 0
     for name, fake, ready, budget, expected in CASES:
         support.llm.ask = fake
