@@ -6,7 +6,7 @@
                  только если слово связано с ней сильнее, чем с любой опасной.
                  Если Ollama запущена, checked_clue даёт Qwen сыграть угадывающего:
                  она видит подсказку и закрытые карточки без цветов и выбирает.
-                 Проверяем до трёх подсказок одинакового размера по их точным целям.
+                 Сравниваем точные попадания. При нуле у всех проверяем одиночную.
 2. single_clue — стартовая логика: лучшее слово для одной своей карточки.
 3. qwen_clue   — если словарь не знает наших карточек, спрашиваем Qwen.
                  Только когда Ollama уже запущена, не больше MAX_QWEN_CALLS
@@ -29,15 +29,38 @@ from urllib.request import urlopen
 from .board import Board
 from .clue_rules import allowed_words, validate_clue
 from .russian import dictionary_entries, russian_words
-from .vectors import MODEL, closest_match
+from .vectors import DATA, MODEL, closest_match
 
 MAX_COUNT = 3  # Никогда не обещаем больше 3 карточек: так команде проще угадать.
 ASSASSIN_WEIGHT = 1.25  # Связь с чёрной карточкой опаснее остальных.
 TIME_BUDGET = 40  # Секунд на одну подсказку. Лимит соревнования — 60.
 MAX_QWEN_CALLS = 3  # Запросов к модели в qwen_clue. Лимит — 10 на подсказку.
-CHECK_CANDIDATES = 3  # Сколько лучших слов проверяет Qwen-угадывающий. 3 + 3 = 6 ≤ 10.
+CHECK_CANDIDATES = 3  # До 3 групп, 1 запасная одиночная, 3 запроса в qwen_clue: 7 ≤ 10.
 # Слова, которыми маленькая модель любит начинать ответ: «Ответ: ...», «Это ...».
 QWEN_FILLER = {"ответ", "слово", "это", "ассоциация", "существительное", "одно", "конечно"}
+
+
+def topic_widths(text: str) -> dict[str, dict[str, int]]:
+    """Для каждой пары запомнить размер самой короткой общей темы."""
+    widths = {}
+    for line in text.lower().splitlines():
+        words = set(line.split())
+        for hint in words:
+            row = widths.setdefault(hint, {})
+            for word in words:
+                key = word.replace("ё", "е")
+                row[key] = min(row.get(key, len(words)), len(words))
+    return widths
+
+
+TOPIC_WIDTHS = topic_widths(DATA.read_text(encoding="utf-8"))
+
+
+def widest_topic(hint: str, cards: list[str]) -> int:
+    """Насколько широка тема у наименее конкретной связи в группе."""
+    widths = TOPIC_WIDTHS[hint]
+    return max(min(widths[w] for w in card.lower().replace("ё", "е").split() if w in widths)
+               for card in cards)
 
 
 def get_clue(board: Board) -> str:
@@ -90,24 +113,36 @@ def ranked_groups(candidates: list[str], board: Board) -> list[tuple[str, list[s
         cards = sorted(cards, key=lambda card: -links[card])[:MAX_COUNT]
         weakest = min(links[card] for card in cards)
         # Сначала больше карточек, потом больший запас над опасностью.
-        key = (len(cards), weakest - risk, -risk, word)
+        # При равенстве предпочитаем более узкие темы, не меняя фильтр риска.
+        width = widest_topic(word, cards) if len(cards) > 1 else 0
+        key = (len(cards), weakest - risk, -risk, -width, word)
         found.append((key, f"{word} {len(cards)}", cards))
     found.sort(reverse=True)
     return [(clue, cards) for _, clue, cards in found]
 
 
 def checked_clue(ranked: list[tuple[str, list[str]]], board: Board, start: float) -> str | None:
-    """Сохраняем размер группы. Меняем лидера при полном угадывании или угрозе чёрной."""
+    """Сравнить группы по числу угаданных целей, затем по доле попаданий."""
     if not ranked:
         return None
-    size = len(ranked[0][1])
     if not ollama_ready():
         return ranked[0][0]
 
+    options = ranked[:CHECK_CANDIDATES]
+    if len(ranked[0][1]) > 1:
+        # Не тратим места групп на одиночные. Проверяем одну запасную
+        # только если ни одна проверенная группа не дала попаданий.
+        options = [item for item in options if len(item[1]) > 1]
+        single = next((item for item in ranked if len(item[1]) == 1), None)
+        if single:
+            options.append(single)
+
     rejected = set()
-    for clue, targets in ranked[:CHECK_CANDIDATES]:
-        # ranked_groups уже отсортировала группы по убыванию размера.
-        if len(targets) != size:
+    best_clue = None
+    best_key = (0, 0)
+    for clue, targets in options:
+        size = len(targets)
+        if size == 1 and best_clue is not None:
             break
         left = TIME_BUDGET - (time.monotonic() - start)
         if left < 5:
@@ -117,13 +152,22 @@ def checked_clue(ranked: list[tuple[str, list[str]]], board: Board, start: float
             break
         score = guess_score(picks, board, targets)
         print(f"[check] {clue}: {score}/{size}", flush=True)
-        if score == -10:
+        if score < 0:
             rejected.add(clue)
-        elif score == size:
-            return clue
+            continue
+        # 1/2 лучше 0/2, а 2/2 лучше 2/3. При равенстве сохраняем
+        # порядок словаря, в котором уже учтена опасность.
+        key = (score, score / size)
+        if key > best_key:
+            best_clue, best_key = clue, key
+        # Список идёт от больших групп к меньшим. Полное попадание
+        # уже нельзя улучшить следующими вариантами.
+        if score == size:
+            break
 
-    # Если точного попадания нет, доверяем словарю. Меньшая группа
-    # возможна, только если все более крупные ведут Qwen к чёрной.
+    if best_clue is not None:
+        return best_clue
+    # Нет полезного ответа модели — оставляем выбор словаря без чёрной.
     return next((clue for clue, _ in ranked if clue not in rejected), None)
 
 
@@ -167,11 +211,11 @@ def qwen_guesses(clue: str, board: Board, seconds: float) -> list[str] | None:
 
 def guess_score(picks: list[str], board: Board, targets: list[str] | None = None) -> int:
     """В игре считаем только задуманные цели, в старом отчёте — все свои."""
+    if any(card in board["assassin"] for card in picks):
+        return -10
     remaining = set(board["ours"] if targets is None else targets)
     score = 0
     for card in picks:
-        if card in board["assassin"]:
-            return -10
         if card not in board["ours"]:
             break
         if card in remaining:
