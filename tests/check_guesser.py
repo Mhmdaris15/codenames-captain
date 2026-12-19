@@ -77,6 +77,28 @@ CASES = [
 def main() -> None:
     from unittest.mock import patch
 
+    # Two distinct shared neighbors can make a clue ambiguous without any
+    # direct match. Never count unrelated bridges on different cards together.
+    water = dict(ours=["раковина", "течение"], opponents=["Байкал"],
+                 neutral=[], assassin=["опера"])
+    assert strategy.closest_match("ныряние", ["Байкал"]) == 0
+    assert strategy.indirect_risk("ныряние", ["Байкал"]) == 1
+    assert strategy.indirect_risk("ныряние", ["бассейн", "канал"]) == 0.25
+    assert strategy.indirect_risk("тайга", ["вода"]) == 0.25
+    assert strategy.group_clue(["ныряние", "море"], water) is None
+    assert strategy.single_clue(["ныряние"], water) is None
+    assert strategy.filler_clue(["ныряние"], water) is None
+    plain = dict(water, opponents=[])
+    assert strategy.group_clue(["ныряние"], plain) == "ныряние 2"
+    assert strategy.group_clue(["ныряние"], dict(plain, neutral=["байкал"])) is None
+    assert strategy.group_clue(["ныряние"], dict(plain, assassin=["байкал"])) is None
+    # A model prediction confirms a weak association with one wrong card.
+    weak = dict(plain, opponents=["бассейн"])
+    with patch.object(strategy, "ollama_ready", return_value=True), patch.object(
+            strategy, "qwen_guesses", return_value=["раковина", "бассейн"]):
+        options = strategy.ranked_groups(["ныряние"], weak)
+        assert options and strategy.checked_clue(options, weak, time.monotonic()) is None
+    print("ok   indirect associations and fallback safety")
     mixed = [("крыло 2", ["самолёт", "птица"]), ("юпитер 1", ["сатурн"]),
              ("штурвал 1", ["корабль"])]
     board = dict(ours=["самолёт", "птица", "сатурн", "корабль", "Нью-Йорк"],
